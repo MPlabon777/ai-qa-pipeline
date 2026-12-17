@@ -20,8 +20,12 @@ def _has_credentials() -> bool:
         return False
     if os.getenv("ANTHROPIC_API_KEY") or os.getenv("ANTHROPIC_AUTH_TOKEN"):
         return True
-    # `ant auth login` stores a profile under ~/.config/anthropic/
-    return os.path.isdir(os.path.expanduser("~/.config/anthropic/credentials"))
+    # `ant auth login` stores a profile under ANTHROPIC_CONFIG_DIR, else
+    # %APPDATA%\Anthropic on Windows, else ~/.config/anthropic.
+    dirs = [os.getenv("ANTHROPIC_CONFIG_DIR"), os.path.expanduser("~/.config/anthropic")]
+    if os.getenv("APPDATA"):
+        dirs.append(os.path.join(os.environ["APPDATA"], "Anthropic"))
+    return any(d and os.path.isdir(os.path.join(d, "credentials")) for d in dirs)
 
 
 def mode() -> str:
@@ -62,7 +66,8 @@ def structured(
         print("[qa_ai] Rate limited by the Claude API - falling back to offline mode.")
         return offline()
     except anthropic.APIStatusError as e:
-        print(f"[qa_ai] Claude API error {e.status_code} - falling back to offline mode.")
+        reason = e.body.get("error", {}).get("message", "") if isinstance(e.body, dict) else ""
+        print(f"[qa_ai] Claude API error {e.status_code}{': ' + reason if reason else ''} - falling back to offline mode.")
         return offline()
     except anthropic.APIConnectionError:
         print("[qa_ai] Could not reach the Claude API - falling back to offline mode.")

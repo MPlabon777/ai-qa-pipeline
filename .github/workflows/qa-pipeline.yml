@@ -1,0 +1,64 @@
+name: AI QA Pipeline
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 6 * * 1-5"   # nightly regression, weekdays 06:00 UTC
+
+concurrency:
+  group: qa-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-and-triage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}     # optional: empty = offline mode
+      JIRA_BASE_URL: ${{ secrets.JIRA_BASE_URL }}
+      JIRA_EMAIL: ${{ secrets.JIRA_EMAIL }}
+      JIRA_API_TOKEN: ${{ secrets.JIRA_API_TOKEN }}
+      JIRA_PROJECT_KEY: ${{ secrets.JIRA_PROJECT_KEY }}
+      SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          pip install -r requirements.txt
+          python -m playwright install --with-deps chromium
+
+      - name: "Step 1 - AI generates test cases from requirements"
+        run: python -m qa_ai generate requirements/checkout_requirements.md
+
+      - name: "Step 2 - Run UI regression suite"
+        id: tests
+        continue-on-error: true
+        run: python -m pytest --junitxml=output/junit.xml
+
+      - name: "Step 3 - AI triages failures, drafts/files Jira tickets, notifies"
+        if: always()
+        # Real Jira tickets only from main/nightly runs; PR runs produce drafts in the artifact.
+        run: >
+          python -m qa_ai triage output/junit.xml --notify
+          ${{ (github.event_name == 'schedule' || github.ref == 'refs/heads/main') && '--create-jira' || '' }}
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-reports
+          path: output/
+
+      - name: Fail the build if the tests failed
+        if: steps.tests.outcome == 'failure'
+        run: |
+          echo "Tests failed - see the AI triage summary above and the qa-reports artifact."
+          exit 1

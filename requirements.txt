@@ -1,0 +1,7 @@
+anthropic>=1.8.0
+pydantic>=2.7
+playwright>=1.45
+pytest>=8.0
+python-docx>=1.1
+pypdf>=4.0
+requests>=2.31

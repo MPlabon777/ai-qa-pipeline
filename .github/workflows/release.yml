@@ -1,0 +1,92 @@
+name: Release
+
+# Push a version tag to release:   git tag v0.4.0 && git push origin v0.4.0
+# 1. checks the tag matches qa_ai.__version__ and the unit tests pass
+# 2. builds the wheel and source package and attaches them to a GitHub Release
+# 3. moves the major tag (v0) so `uses: MPlabon777/ai-qa-pipeline@v0` gets the new version
+# 4. optionally publishes to PyPI as "qa-ai-triage" (off until the repo variable PYPI_PUBLISH is "true"
+#    and a PyPI "trusted publisher" is set up for this repo and the `pypi` environment - no token needed)
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Tag must match the package version
+        run: |
+          version=$(python -c "import re;print(re.search(r'__version__ = \"(.+?)\"', open('qa_ai/__init__.py').read()).group(1))")
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match qa_ai.__version__ ($version)"; exit 1
+          fi
+
+      - name: Unit tests
+        run: |
+          pip install -e ".[docx,pdf]" pytest
+          python -m pytest tests/unit --confcutdir=tests/unit -q -p no:cacheprovider
+
+      - name: Build wheel and source package
+        run: |
+          pip install build
+          python -m build
+          ls -l dist
+
+      - name: Install the built wheel in a clean environment and run it
+        run: |
+          python -m venv /tmp/check
+          /tmp/check/bin/pip install dist/*.whl
+          /tmp/check/bin/qa-ai --version
+          cd /tmp && /tmp/check/bin/qa-ai triage "$GITHUB_WORKSPACE/tests/unit/fixtures/junit_jest.xml" --offline --out /tmp/out --no-history
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
+
+  github-release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write          # create the release and move the major tag
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v7
+        with:
+          name: dist
+          path: dist/
+      - name: Create the GitHub Release with the packages attached
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --title "qa-ai $GITHUB_REF_NAME" --generate-notes --verify-tag
+      - name: Move the major tag (e.g. v0) to this release
+        run: |
+          major="${GITHUB_REF_NAME%%.*}"
+          git tag -f "$major" "$GITHUB_REF_NAME"
+          git push -f origin "refs/tags/$major"
+
+  pypi:
+    needs: build
+    if: vars.PYPI_PUBLISH == 'true'
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write          # PyPI trusted publishing (OIDC) - no API token stored anywhere
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1

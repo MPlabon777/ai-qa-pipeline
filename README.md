@@ -25,8 +25,19 @@ The demo runs **45 UI and API tests against three public practice applications t
 
 ## Use it on your own project (5 minutes)
 
+**Install** (Python 3.11+). Pick one:
+
+| From | Command |
+|---|---|
+| GitHub, latest | `pip install "qa-ai-triage[docx,pdf] @ git+https://github.com/MPlabon777/ai-qa-pipeline"` |
+| GitHub, a fixed version | `pip install "qa-ai-triage[docx,pdf] @ git+https://github.com/MPlabon777/ai-qa-pipeline@v0.4.0"` |
+| A release file | download `qa_ai_triage-0.4.0-py3-none-any.whl` from the GitHub Release, then `pip install qa_ai_triage-0.4.0-py3-none-any.whl` |
+| PyPI, once published | `pip install "qa-ai-triage[docx,pdf]"` |
+| A clone, to develop it | `pip install -e ".[all]"` |
+
+The package is called `qa-ai-triage` (the name `qa-ai` was already taken on PyPI); the command it installs is `qa-ai`. `[docx,pdf]` adds Word and PDF requirements input. Leave it out if you only triage test results. `pipx install` works the same way and keeps it in its own environment. While the repo is private, installing from GitHub needs access to it (your git login or a token).
+
 ```powershell
-pip install "qa-ai[docx,pdf] @ git+https://github.com/MPlabon777/ai-qa-pipeline"   # or: pip install -e . from a clone
 cd C:\path\to\your-project
 qa-ai init        # writes qa-ai.toml (suites, business risk areas, gate), .env.example, .gitignore entries
 qa-ai doctor      # shows what is set up and what is missing
@@ -50,7 +61,71 @@ qa-ai doctor      # shows what is set up and what is missing
    | Jest | `jest-junit` |
    | Maven / Gradle | surefire XML reports |
    | .NET | `dotnet test --logger junit` |
-4. **In CI:** `qa-ai triage results.xml --gate --notify` fails the build only when the release gate says HOLD. Add `--create-jira` on your main branch to file tickets. In the included GitHub workflow, a HOLD blocks the build once you set the repository variable `QA_GATE_ENFORCE` to `true` (Settings → Secrets and variables → Actions → Variables). It is off in this demo repo, whose practice sites always contain bugs.
+4. **In CI:** add the GitHub Action after your test step (below). On any other CI, run `qa-ai triage results.xml --gate --notify`: it exits 1 only when the release gate says HOLD.
+
+### GitHub Action
+
+```yaml
+      - name: Run tests
+        run: npx playwright test --reporter=junit    # any tool that writes JUnit XML
+        env:
+          PLAYWRIGHT_JUNIT_OUTPUT_NAME: results.xml
+        continue-on-error: true                    # let the triage decide what blocks
+
+      - name: Triage
+        if: always()
+        uses: MPlabon777/ai-qa-pipeline@v0          # or @v0.4.0 to pin exactly
+        with:
+          junit: results.xml
+          notify: "true"                            # Slack/Teams, if a webhook is set
+          create-jira: ${{ github.ref == 'refs/heads/main' }}
+        env:                                        # all optional
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          JIRA_BASE_URL: ${{ secrets.JIRA_BASE_URL }}
+          JIRA_EMAIL: ${{ secrets.JIRA_EMAIL }}
+          JIRA_API_TOKEN: ${{ secrets.JIRA_API_TOKEN }}
+          JIRA_PROJECT_KEY: ${{ secrets.JIRA_PROJECT_KEY }}
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+```
+
+What the action does:
+1. Installs qa-ai. It only sets up Python when the runner has no Python 3.11+, so it never changes the Python your job already uses.
+2. Restores the failure history from the cache.
+3. Triages the results and writes the verdict to the job summary.
+4. Uploads the report as an artifact (kept 7 days).
+5. **Fails the step on HOLD.** Set `fail-on-hold: "false"` to only warn. Bad input or a setup problem always fails the step.
+
+| Input | Default | Meaning |
+|---|---|---|
+| `junit` | (required) | Path to the JUnit XML report |
+| `config` | auto | Path to `qa-ai.toml` (else `qa-ai.toml` / `pyproject [tool.qa-ai]`, else defaults) |
+| `fail-on-hold` | `true` | Fail the step when the verdict is HOLD |
+| `create-jira` / `allow-ai-tickets` | `false` | File real tickets / allow AI-written ones without review |
+| `notify` | `false` | Post to Slack/Teams |
+| `offline` | `false` | Never call Claude |
+| `history` | `true` | Track new vs recurring failures across runs (cached) |
+| `upload-report` / `retention-days` / `artifact-name` | `true` / `7` / auto | Report artifact |
+| `out` | `qa-ai-report` | Report folder |
+
+**Outputs:** `verdict` (SHIP / CONDITIONAL / HOLD), `exit-code` (0 done, 1 HOLD, 2 bad input, 3 setup problem) and `report` (path to the HTML report). For example, `if: steps.triage.outputs.verdict == 'HOLD'`.
+
+This repo's own CI uses the same action (`uses: ./`), so every push tests it. While the repo is private, other repositories can use the action only if they belong to the same account and the repo allows it (Settings → Actions → General → Access). Otherwise make the repo public, or copy `action.yml` into your organisation's actions repo.
+
+### Releases
+
+Bump `__version__` in `qa_ai/__init__.py`, then push a matching tag: `git tag v0.4.0`, then `git push origin v0.4.0`. The release workflow (`.github/workflows/release.yml`) then:
+1. Checks that the tag matches the version.
+2. Runs the unit tests.
+3. Builds the wheel and source package and test-installs the wheel in a clean environment.
+4. Publishes a GitHub Release with both files attached.
+5. Moves the `v0` tag, so `@v0` users get the update.
+
+Publishing to PyPI is ready but off. To turn it on:
+1. On pypi.org, add a "trusted publisher" for this repository, with the workflow `release.yml` and the environment `pypi`.
+2. Create the `pypi` environment in the repo settings.
+3. Set the repository variable `PYPI_PUBLISH` to `true`.
+
+No PyPI token is stored anywhere.
 
 | Command | Does |
 |---|---|
@@ -104,6 +179,9 @@ Every row in the report shows its own calculation. Claude can re-classify a fail
 | `tests/` (root) | Saucedemo UI suite (Playwright, Page Object Model in `tests/pages/`) with a screenshot on every failure |
 | `tests/toolshop/` | Toolshop UI suite: catalog, search, sorting, cart math, login, contact form (17 cases) |
 | `tests/api/` | API suite with `requests`: restful-booker and the Toolshop REST API: status codes, schema, auth, CRUD, validation (13 cases) |
+| `action.yml` | The reusable GitHub Action (`uses: MPlabon777/ai-qa-pipeline@v0`) |
+| `pyproject.toml` | Package `qa-ai-triage`, which installs the `qa-ai` command |
+| `.github/workflows/release.yml` | Tag `vX.Y.Z` → tests, build, GitHub Release with the wheel, `v0` tag moved, optional PyPI |
 | `.github/workflows/qa-pipeline.yml` | CI on push/PR and manual runs: unit tests, demo suites, control run, triage and gate. A nightly schedule is included but commented out in this demo |
 
 ## Sites under test

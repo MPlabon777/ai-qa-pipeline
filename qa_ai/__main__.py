@@ -110,7 +110,7 @@ def _doctor(cfg: config.Config) -> int:
             __import__(mod)
             ok(f"{extra} input supported")
         except ImportError:
-            warn(f"{extra} input not installed: pip install \"qa-ai[{extra}]\"")
+            warn(f"{extra} input not installed: pip install \"qa-ai-triage[{extra}]\"")
     from .integrations import jira_missing
     miss = jira_missing()
     if not miss:

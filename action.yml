@@ -1,0 +1,178 @@
+name: "qa-ai test triage"
+description: "Risk-ranked triage of test failures from any JUnit XML: release verdict (SHIP / CONDITIONAL / HOLD), report, Jira drafts, Slack/Teams. Optional AI (Claude) with redaction."
+author: "MPlabon777"
+branding:
+  icon: "check-circle"
+  color: "green"
+
+# Usage (after your test step, which must write a JUnit XML report):
+#
+#   - uses: MPlabon777/ai-qa-pipeline@v0
+#     if: always()                        # run even when the tests failed - that's when it matters
+#     with:
+#       junit: test-results/junit.xml
+#     env:                                # all optional; without them it runs rule-based, Jira/chat as dry-run
+#       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+#       JIRA_BASE_URL: ${{ secrets.JIRA_BASE_URL }}
+#       JIRA_EMAIL: ${{ secrets.JIRA_EMAIL }}
+#       JIRA_API_TOKEN: ${{ secrets.JIRA_API_TOKEN }}
+#       JIRA_PROJECT_KEY: ${{ secrets.JIRA_PROJECT_KEY }}
+#       SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+
+inputs:
+  junit:
+    description: "Path to the JUnit XML report (pytest --junitxml, Playwright/Jest/Cypress junit reporters, Maven surefire, dotnet --logger junit)."
+    required: true
+  config:
+    description: "Path to qa-ai.toml. Default: qa-ai.toml or pyproject [tool.qa-ai] in the repo, else safe defaults."
+    required: false
+    default: ""
+  out:
+    description: "Folder for reports."
+    required: false
+    default: "qa-ai-report"
+  fail-on-hold:
+    description: "Fail this step when the release gate says HOLD (blocks the merge). Tool or setup errors always fail."
+    required: false
+    default: "true"
+  create-jira:
+    description: "File real Jira tickets (needs JIRA_* env). Otherwise drafts are written to the report folder."
+    required: false
+    default: "false"
+  allow-ai-tickets:
+    description: "With AI on, allow create-jira to file AI-written tickets without human review."
+    required: false
+    default: "false"
+  notify:
+    description: "Post the verdict to Slack/Teams (needs SLACK_WEBHOOK_URL or TEAMS_WEBHOOK_URL env)."
+    required: false
+    default: "false"
+  offline:
+    description: "Never call Claude, even if ANTHROPIC_API_KEY is set."
+    required: false
+    default: "false"
+  history:
+    description: "Track new vs recurring vs flip-flopping failures across runs (cached between workflow runs)."
+    required: false
+    default: "true"
+  upload-report:
+    description: "Upload the report folder as a workflow artifact."
+    required: false
+    default: "true"
+  retention-days:
+    description: "How long the uploaded report is kept (it holds redacted test logs)."
+    required: false
+    default: "7"
+  artifact-name:
+    description: "Name of the uploaded report artifact (must be unique within the workflow run)."
+    required: false
+    default: ""
+  python-version:
+    description: "Python installed for qa-ai only when the runner has no Python 3.11+ already."
+    required: false
+    default: "3.12"
+
+outputs:
+  verdict:
+    description: "SHIP, CONDITIONAL or HOLD (empty if qa-ai could not run)."
+    value: ${{ steps.triage.outputs.verdict }}
+  exit-code:
+    description: "0 done, 1 HOLD, 2 bad input, 3 config or integration problem."
+    value: ${{ steps.triage.outputs.code }}
+  report:
+    description: "Path to the HTML report."
+    value: ${{ steps.triage.outputs.report }}
+
+runs:
+  using: "composite"
+  steps:
+    # qa-ai always runs from its own virtual environment: it works on runners whose system Python
+    # refuses pip installs (PEP 668), and it never adds packages to, or changes, your job's Python.
+    - name: Look for a usable Python 3.11+
+      id: py
+      shell: bash
+      run: |
+        venv="$RUNNER_TEMP/qa-ai-venv"
+        rm -rf "$venv"
+        if python -c "import sys; sys.exit(sys.version_info < (3, 11))" 2>/dev/null && python -m venv "$venv" 2>/dev/null; then
+          echo "ok=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "ok=false" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Set up Python for qa-ai (only when the runner has none)
+      if: steps.py.outputs.ok != 'true'
+      uses: actions/setup-python@v7
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Install qa-ai into its own environment (from this action's source)
+      id: install
+      shell: bash
+      run: |
+        venv="$RUNNER_TEMP/qa-ai-venv"
+        [ -d "$venv" ] || python -m venv "$venv"
+        if [ -x "$venv/bin/python" ]; then py="$venv/bin/python"; else py="$venv/Scripts/python.exe"; fi
+        "$py" -m pip install --quiet --disable-pip-version-check "${{ github.action_path }}"
+        echo "py=$py" >> "$GITHUB_OUTPUT"
+        "$py" -m qa_ai --version
+
+    - name: Restore failure history
+      if: inputs.history == 'true'
+      uses: actions/cache@v6
+      with:
+        path: .qa-ai
+        key: qa-ai-history-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: qa-ai-history-${{ github.ref_name }}-
+
+    - name: Triage test results
+      id: triage
+      shell: bash
+      env:
+        QA_AI_PY: ${{ steps.install.outputs.py }}
+        QA_JUNIT: ${{ inputs.junit }}
+        QA_CONFIG: ${{ inputs.config }}
+        QA_OUT: ${{ inputs.out }}
+      run: |
+        set +e
+        args=(triage "$QA_JUNIT" --out "$QA_OUT" --gate)
+        [ -n "$QA_CONFIG" ] && args+=(--config "$QA_CONFIG")
+        [ "${{ inputs.create-jira }}" = "true" ] && args+=(--create-jira)
+        [ "${{ inputs.allow-ai-tickets }}" = "true" ] && args+=(--allow-ai-tickets)
+        [ "${{ inputs.notify }}" = "true" ] && args+=(--notify)
+        [ "${{ inputs.offline }}" = "true" ] && args+=(--offline)
+        [ "${{ inputs.history }}" != "true" ] && args+=(--no-history)
+        "$QA_AI_PY" -m qa_ai "${args[@]}"
+        code=$?
+        verdict=$("$QA_AI_PY" -c "import json,sys; print(json.load(open(sys.argv[1]))['gate']['verdict'])" "$QA_OUT/risk_scores.json" 2>/dev/null)
+        {
+          echo "code=$code"
+          echo "verdict=$verdict"
+          echo "report=$QA_OUT/triage_report.html"
+        } >> "$GITHUB_OUTPUT"
+        exit 0
+
+    - name: Upload the report
+      if: inputs.upload-report == 'true'
+      uses: actions/upload-artifact@v7
+      with:
+        name: ${{ inputs.artifact-name || format('qa-ai-report-{0}-{1}', github.job, github.run_attempt) }}
+        path: ${{ inputs.out }}
+        retention-days: ${{ inputs.retention-days }}
+        if-no-files-found: warn
+
+    - name: Apply the release gate
+      shell: bash
+      run: |
+        code="${{ steps.triage.outputs.code }}"
+        verdict="${{ steps.triage.outputs.verdict }}"
+        case "$code" in
+          0) echo "qa-ai verdict: ${verdict:-SHIP}" ;;
+          1) if [ "${{ inputs.fail-on-hold }}" = "true" ]; then
+               echo "::error title=Release gate: HOLD::Serious product bugs found - see the job summary and the qa-ai report."
+               exit 1
+             fi
+             echo "::warning title=Release gate: HOLD::Not failing because fail-on-hold is false." ;;
+          2) echo "::error title=qa-ai: bad input::Check the junit path and that the test step wrote a report."; exit 2 ;;
+          *) echo "::error title=qa-ai: setup problem::See the messages above (config, Jira, AI policy)."; exit 3 ;;
+        esac

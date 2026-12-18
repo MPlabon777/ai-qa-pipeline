@@ -1,2 +1,2 @@
-"""AI-assisted QA pipeline: requirements -> test cases, test results -> risk-ranked triage."""
-__version__ = "0.3.0"
+"""AI-assisted QA: prioritised test cases from requirements, risk-ranked triage of test failures."""
+__version__ = "0.4.0"

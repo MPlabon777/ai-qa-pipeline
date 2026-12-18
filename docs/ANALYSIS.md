@@ -75,7 +75,7 @@ risk = business impact of the area (1-5) x likelihood it is a real bug (1-5) x n
 
 | Before | Now |
 |---|---|
-| Clone the repo and run `python -m qa_ai` from that folder | `pip install "qa-ai[docx,pdf]"` gives a `qa-ai` command anywhere |
+| Clone the repo and run `python -m qa_ai` from that folder | `pip install "qa-ai-triage[docx,pdf]"` gives a `qa-ai` command anywhere |
 | `.env` was documented but never loaded, so filling it in did nothing | `.env` is loaded automatically; `qa-ai doctor` shows what's set and what's missing |
 | No setup help | `qa-ai init` writes a commented `qa-ai.toml`, `.env.example` and `.gitignore` entries |
 | Missing file meant a Python traceback; bad XML and "bugs found" both exited 1 | Plain messages that name the fix. Exit codes: 0 done, 1 gate HOLD, 2 bad input, 3 config/integration problem |
@@ -99,5 +99,5 @@ Details are in [SECURITY.md](../SECURITY.md). In short:
 
 - **Real Claude mode is untested end to end;** the Console account has no API credits yet. Rule-based mode is fully tested.
 - **History only works where it persists.** It lives in `.qa-ai/history.json`. On CI, cache that folder between runs, or every failure counts as "no history".
-- **No reusable GitHub Action, GitLab template or Azure DevOps template yet.** For now, copy the workflow.
+- **A GitHub Action (`action.yml`) and release workflow now exist.** No GitLab or Azure DevOps template yet; on those, run `qa-ai triage results.xml --gate` as a script step.
 - **Matching is by keywords on test names.** Teams with strict naming may want to tag tests by marker or owner instead.

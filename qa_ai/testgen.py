@@ -41,13 +41,13 @@ def read_requirements(path: Path) -> str:
         try:
             import docx
         except ImportError:
-            raise InputError("Word input needs python-docx: pip install \"qa-ai[docx]\"") from None
+            raise InputError("Word input needs python-docx: pip install \"qa-ai-triage[docx]\"") from None
         return "\n".join(p.text for p in docx.Document(str(path)).paragraphs if p.text.strip())
     if suffix == ".pdf":
         try:
             from pypdf import PdfReader
         except ImportError as e:  # pragma: no cover
-            raise InputError("PDF input needs pypdf: pip install \"qa-ai[pdf]\"") from e
+            raise InputError("PDF input needs pypdf: pip install \"qa-ai-triage[pdf]\"") from e
         return "\n".join(page.extract_text() or "" for page in PdfReader(str(path)).pages)
     return path.read_text(encoding="utf-8-sig")
 

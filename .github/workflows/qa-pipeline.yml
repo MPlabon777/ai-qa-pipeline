@@ -73,17 +73,23 @@ jobs:
           qa-ai triage output/control/junit.xml --out output/control/triage --offline --no-history
           exit $rc
 
-      - name: Restore failure history (new vs recurring vs flip-flopping failures)
-        if: always()
-        uses: actions/cache@v4
-        with:
-          path: .qa-ai
-          key: qa-ai-history-${{ github.ref_name }}-${{ github.run_id }}
-          restore-keys: qa-ai-history-${{ github.ref_name }}-
-
+      # The reusable action from this repo (action.yml) - the same one other projects use:
+      #   uses: MPlabon777/ai-qa-pipeline@v0
       - name: "Step 3 - Risk-ranked triage, release gate, Jira drafts/tickets, notification"
         id: triage
         if: always()
+        uses: ./
+        with:
+          junit: output/junit.xml
+          out: output/triage
+          upload-report: "false"          # the whole output/ folder is uploaded below
+          notify: "true"
+          # A HOLD fails the build only when the repo variable QA_GATE_ENFORCE is "true"
+          # (Settings > Secrets and variables > Actions > Variables). Off in this demo repo, whose
+          # practice sites always contain planted bugs; turn it on for a real project.
+          fail-on-hold: ${{ vars.QA_GATE_ENFORCE == 'true' }}
+          # Real Jira tickets only from main (and, in Claude mode, only with allow-ai-tickets).
+          create-jira: ${{ github.ref == 'refs/heads/main' }}
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           JIRA_BASE_URL: ${{ secrets.JIRA_BASE_URL }}
@@ -91,16 +97,6 @@ jobs:
           JIRA_API_TOKEN: ${{ secrets.JIRA_API_TOKEN }}
           JIRA_PROJECT_KEY: ${{ secrets.JIRA_PROJECT_KEY }}
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
-        # --gate exits 1 when the gate says HOLD; 2/3 mean a bad input or a setup problem (not a verdict).
-        # Real Jira tickets only from main/nightly runs (and, in Claude mode, only after adding
-        # --allow-ai-tickets); PR runs produce drafts in the artifact.
-        run: |
-          set +e
-          qa-ai triage output/junit.xml --notify --gate ${{ (github.event_name == 'schedule' || github.ref == 'refs/heads/main') && '--create-jira' || '' }}
-          code=$?
-          echo "code=$code" >> "$GITHUB_OUTPUT"
-          [ "$code" -gt 1 ] && echo "::error::qa-ai could not triage (exit $code) - see the messages above"
-          exit 0
 
       - name: Upload reports
         if: always()
@@ -110,25 +106,12 @@ jobs:
           path: output/
           retention-days: 7   # reports hold (redacted) test logs
 
-      # A HOLD fails the build only when the repo variable QA_GATE_ENFORCE is "true"
-      # (Settings > Secrets and variables > Actions > Variables). Off in this demo repo, whose practice
-      # sites always contain planted bugs; turn it on for a real project so a HOLD blocks the merge.
-      # Tool/setup errors (exit 2/3) and a failing control run always fail the build.
-      - name: Fail the build on a blocking release gate, a tool error, or a broken test
-        if: >-
-          always() && (
-            (steps.triage.outputs.code == '1' && vars.QA_GATE_ENFORCE == 'true') ||
-            (steps.triage.outputs.code != '0' && steps.triage.outputs.code != '1') ||
-            steps.control.outcome == 'failure')
+      - name: Fail the build when the control run finds a broken test
+        if: always() && steps.control.outcome == 'failure'
         run: |
-          case "${{ steps.triage.outputs.code }}" in
-            1) echo "Release gate: HOLD (enforced by QA_GATE_ENFORCE) - see the triage summary above." ;;
-            0) echo "Release gate: not blocking." ;;
-            *) echo "qa-ai did not produce a verdict (exit ${{ steps.triage.outputs.code }}) - fix the setup problem shown above." ;;
-          esac
-          echo "Control run on the clean twin: ${{ steps.control.outcome }} (a failure there means a broken test)."
+          echo "The same Toolshop tests failed on the clean twin site - that means a broken test, not an app bug."
           exit 1
 
-      - name: Note a HOLD that is not enforced
-        if: always() && steps.triage.outputs.code == '1' && vars.QA_GATE_ENFORCE != 'true'
-        run: echo "::warning::Release gate says HOLD (see the summary). Not failing the build because QA_GATE_ENFORCE is not 'true'."
+      - name: Show the verdict
+        if: always()
+        run: 'echo "qa-ai verdict: ${{ steps.triage.outputs.verdict }} (exit ${{ steps.triage.outputs.exit-code }})"'

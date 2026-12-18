@@ -5,3 +5,4 @@ output/
 .env
 .venv/
 graphify-out/
+.qa-ai/

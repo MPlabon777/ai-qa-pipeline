@@ -11,7 +11,7 @@ class TestCase(BaseModel):
     id: str = Field(description="Short id like TC-001")
     title: str
     type: Literal["positive", "negative", "edge", "boundary", "security", "accessibility"]
-    priority: Literal["P1", "P2", "P3"]
+    priority: Literal["P1", "P2", "P3", "P4"]
     requirement_ref: str = Field(description="Which requirement/acceptance criterion this covers")
     preconditions: str
     steps: List[str]

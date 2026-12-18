@@ -2,23 +2,82 @@
 
 An end-to-end, AI-augmented QA workflow built with **Python, Playwright, PyTest, requests, Claude (Anthropic API), GitHub Actions, Jira and Slack/Teams**.
 
-It runs **45 UI and API tests against three public practice applications that were built with bugs planted in them**, finds **23 real bugs**, and has the AI sort every failure into app bug / broken test / flaky / environment, with Jira drafts for the bugs.
+**For corporate teams:** a risk-based priority model your team configures, a deterministic release gate (SHIP / CONDITIONAL / HOLD), redaction of secrets and personal data, an AI on/off policy, an audit log, and a `qa-ai` command that works with test results from **any** tool that writes JUnit XML. See [docs/ANALYSIS.md](docs/ANALYSIS.md) for what it tests and how it prioritises, and [SECURITY.md](SECURITY.md) for data handling.
+
+The demo runs **45 UI and API tests against three public practice applications that were built with bugs planted in them**, finds **23 real bugs**, and has the AI sort every failure into app bug / broken test / flaky / environment, with Jira drafts for the bugs.
 
 ```
  requirements.md/.docx/.pdf
-          │  qa_ai generate  (Claude)
+          │  qa-ai generate  (Claude or rules; redacted)
           ▼
- test cases (JSON · Markdown · Jira/Xray CSV)  +  pytest/Playwright code
+ prioritised test cases P1-P4 (JSON · Markdown · Jira/Xray CSV)  +  pytest/Playwright code for review
           │
           ▼  GitHub Actions: pytest --junitxml
- JUnit XML results  (+ screenshots on failure)
-          │  qa_ai triage  (Claude)
+ JUnit XML results from any tool  (+ screenshots on failure)
+          │  qa-ai triage  (rules for all, Claude re-checks the riskiest; redacted)
           ▼
- each failure → product_bug | test_bug | flaky | environment
-          ├─► Jira bug for product bugs (deduplicated)
-          ├─► Slack / Teams summary + release recommendation
-          └─► HTML report · GitHub job summary · artifacts
+ each failure → product_bug | test_bug | flaky | environment  →  risk S1-S4 (impact x likelihood x novelty)
+          ├─► release gate: SHIP / CONDITIONAL / HOLD  (exit 1 on HOLD with --gate)
+          ├─► Jira bug per root cause (deduplicated, capped, priority from severity)
+          ├─► Slack / Teams summary
+          └─► HTML report · GitHub job summary · audit log · artifacts
 ```
+
+## Use it on your own project (5 minutes)
+
+```powershell
+pip install "qa-ai[docx,pdf] @ git+https://github.com/MPlabon777/ai-qa-pipeline"   # or: pip install -e . from a clone
+cd C:\path\to\your-project
+qa-ai init        # writes qa-ai.toml (suites, business risk areas, gate), .env.example, .gitignore entries
+qa-ai doctor      # shows what is set up and what is missing
+```
+
+1. **Tell it what matters.** In `qa-ai.toml`, list your business areas with an impact from 1 (cosmetic) to 5 (money, security, legal), and the words that appear in their test names:
+   ```toml
+   [[risk.areas]]
+   name = "payments"
+   impact = 5
+   keywords = ["payment", "checkout", "refund"]
+   ```
+2. **Test cases from a story:** `qa-ai generate specs/story-123.docx`. You get P1-P4 cases, a Jira/Xray import CSV and a list of questions for the PO.
+3. **Triage any test run:** run your tests with a JUnit report, then `qa-ai triage results.xml`.
+
+   | Tool | JUnit report |
+   |---|---|
+   | pytest | `pytest --junitxml=results.xml` |
+   | Playwright (JS) | `npx playwright test --reporter=junit` |
+   | Cypress | `mocha-junit-reporter` |
+   | Jest | `jest-junit` |
+   | Maven / Gradle | surefire XML reports |
+   | .NET | `dotnet test --logger junit` |
+4. **In CI:** `qa-ai triage results.xml --gate --notify` fails the build only when the release gate says HOLD. Add `--create-jira` on your main branch to file tickets.
+
+| Command | Does |
+|---|---|
+| `qa-ai init` / `qa-ai doctor` | Set up / check the setup |
+| `qa-ai generate <doc> [--code]` | Prioritised test cases (+ automation code to review) |
+| `qa-ai triage <junit.xml>` | Risk-ranked triage, verdict, report, Jira drafts |
+| `--gate` | Exit 1 when the verdict is HOLD |
+| `--create-jira` / `--allow-ai-tickets` | File real tickets (AI-written ones need the second flag) |
+| `--notify` | Post to Slack/Teams |
+| `--offline` | Never call Claude |
+| `--show-payload` | Show what would be sent to Claude, send nothing |
+| `--require-ai` | Fail instead of falling back to rules |
+
+Exit codes: `0` done · `1` gate HOLD · `2` bad input · `3` config or integration problem.
+
+### How priority is decided
+
+`risk = business impact (1-5, from qa-ai.toml) x likelihood it is a real bug (1-5) x novelty (new 1.5 / recurring 1 / flip-flopping 0.7)`
+
+| Risk | Severity | Means |
+|---|---|---|
+| 20+ | S1 | HOLD the release |
+| 12-19 | S2 | HOLD the release |
+| 6-11 | S3 | Fix soon (CONDITIONAL) |
+| under 6 | S4 | Low |
+
+Every row in the report shows its own calculation. Claude can re-classify a failure and explain it, but never sets severity or the verdict. Full details are in [docs/ANALYSIS.md](docs/ANALYSIS.md).
 
 ## Why it matters
 
@@ -36,7 +95,12 @@ It runs **45 UI and API tests against three public practice applications that we
 | `qa_ai/testgen.py` | Requirements (md/txt/docx/pdf) → structured test suite (Pydantic schema enforced on Claude's output) → JSON, Markdown, Jira CSV, and a pytest module built only from the real page objects |
 | `qa_ai/triage.py` | Parses JUnit XML → Claude classifies every failure, gives its confidence and reasoning, and drafts a Jira description and a release recommendation → HTML/MD report |
 | `qa_ai/integrations.py` | Jira Cloud REST (create + dedupe by label) and Slack/Teams webhook |
-| `qa_ai/llm.py` | Claude client (`claude-opus-5-5`, structured outputs, server-side refusal fallback). **Offline mode**: with no API key, rule-based fallbacks run instead, so the demo and CI cost nothing |
+| `qa_ai/llm.py` | Claude client (`claude-opus-5-5`, structured outputs, server-side refusal fallback) with an AI policy switch, redaction, size caps and `--show-payload`. **Offline mode**: with no key, or policy off, rule-based fallbacks run instead, so the demo and CI cost nothing |
+| `qa_ai/scoring.py` | Risk score, severity S1-S4, failure history, root-cause grouping, release gate |
+| `qa_ai/config.py` | `qa-ai.toml` / `pyproject [tool.qa-ai]` settings with safe defaults; `.env` loading |
+| `qa_ai/redact.py`, `qa_ai/audit.py` | Secret and personal-data masking; append-only audit log (sizes and hashes, never content) |
+| `qa-ai.toml` | The demo project's settings: suites and business risk areas for the three practice sites |
+| `tests/unit/` | 43 unit tests for the tool itself (JUnit from pytest, Jest and Maven; scoring; gate; redaction; config; CLI), no network |
 | `tests/` (root) | Saucedemo UI suite (Playwright, Page Object Model in `tests/pages/`) with a screenshot on every failure |
 | `tests/toolshop/` | Toolshop UI suite: catalog, search, sorting, cart math, login, contact form (17 cases) |
 | `tests/api/` | API suite with `requests`: restful-booker and the Toolshop REST API: status codes, schema, auth, CRUD, validation (13 cases) |
@@ -90,46 +154,51 @@ The Saucedemo suite also has **4 tests marked `demo_failure`** so every triage c
 ## Run it locally (Windows / macOS / Linux)
 
 ```powershell
-pip install -r requirements.txt
+pip install -e ".[all]"
 python -m playwright install chromium
 
-# 1) AI writes the tests
-python -m qa_ai generate requirements/checkout_requirements.md --code
+# 1) AI writes prioritised test cases (+ code for review in output/testgen/generated)
+qa-ai generate requirements/checkout_requirements.md --code
 
-# 2) Run everything (or pick:  -m toolshop  |  -m api  |  -m "not demo_failure")
-python -m pytest --junitxml=output/junit.xml
+# 2) Run the demo suites (or pick:  -m toolshop  |  -m api  |  -m "not demo_failure")
+python -m pytest --ignore=tests/unit --junitxml=output/junit.xml
 
 #    Control: same Toolshop tests on the clean twin - all should pass
 $env:TOOLSHOP_URL="https://practicesoftwaretesting.com"; $env:TOOLSHOP_API_URL="https://api.practicesoftwaretesting.com"
 python -m pytest -m "toolshop or api" -k "not restful"
 Remove-Item Env:TOOLSHOP_URL, Env:TOOLSHOP_API_URL
 
-# 3) AI triages the failures
-python -m qa_ai triage output/junit.xml --notify
+# 3) Risk-ranked triage and release verdict
+qa-ai triage output/junit.xml --notify
+
+# Unit tests for the tool itself
+python -m pytest tests/unit --confcutdir=tests/unit -q
 start output/triage/triage_report.html      # macOS: open, Linux: xdg-open
 ```
 
 ### Turning on the real integrations (all optional)
 
-Copy `.env.example`, set the variables in your shell, or add them as GitHub repository secrets:
+Copy `.env.example` to `.env` (it is loaded automatically), set the variables in your shell, or add them as GitHub repository secrets. `qa-ai doctor` shows what it found.
 
 - `ANTHROPIC_API_KEY`: uses Claude instead of offline rules for generation and triage.
 - `JIRA_BASE_URL`, `JIRA_EMAIL`, `JIRA_API_TOKEN`, `JIRA_PROJECT_KEY`: add `--create-jira` to file real bugs. Without these, drafts go to `output/triage/jira_drafts.json`.
 - `SLACK_WEBHOOK_URL` or `TEAMS_WEBHOOK_URL`: with `--notify`, the run summary is posted to that channel.
-- `--fail-on-product-bug`: exits with code 1 only when a product bug is found, which you can use as a release gate.
+- `--gate`: exits with code 1 when the release gate says HOLD. `--fail-on-product-bug` still works as an alias, but now follows the severity-based gate instead of stopping on any bug.
+- Behind a company proxy: set `HTTPS_PROXY`, plus `SSL_CERT_FILE` and `REQUESTS_CA_BUNDLE` for your company certificate (see [SECURITY.md](SECURITY.md)).
 
 ## Outputs
 
 - `output/testgen/*_cases.md|json`, `*_jira_import.csv`: generated test cases
-- `tests/generated/test_*_generated.py`: generated automation (real Playwright code in Claude mode; skeletons in offline mode)
+- `output/testgen/generated/test_*_generated.py`: generated automation for review (real Playwright code in Claude mode; skeletons in offline mode). Move it into `tests/` through a normal pull request.
 - `output/junit.xml`, `output/screenshots/*.png`: test results and evidence
-- `output/triage/triage_report.html|md`, `triage_result.json`, `jira_drafts.json`: triage results
+- `output/triage/triage_report.html|md`, `triage_result.json`, `risk_scores.json`, `jira_drafts.json`, `audit.jsonl`: triage results, risk calculation and audit trail
+- `.qa-ai/history.json`: last 10 outcomes per test, used to spot new and flip-flopping failures (cache it in CI)
 
 ## 5-minute demo script
 
 1. Show `requirements/checkout_requirements.md`, then run `generate`. Open the Markdown cases and the Jira CSV.
 2. Run `pytest` across the three practice sites: 45 tests, 25 red.
-3. Run `triage` and open the HTML report. The "Failures by site" table shows 23 app bugs with Jira drafts, one broken test (no ticket) and one flaky test, plus a "HOLD" release recommendation.
+3. Run `triage` and open the HTML report. The **HOLD** banner explains itself: the worst bugs are the security ones (an API that returns password hashes, a delete that needs no login), ahead of catalog sorting. Open "why" on any row to see its risk calculation.
 4. Show the control run: the same Toolshop tests pass on the clean twin, proving the red ones are real bugs.
 5. Show `.github/workflows/qa-pipeline.yml`: the same flow runs on every push and nightly, and posts to Slack/Teams.
 6. Next steps: connect it to our Jira project and our app's staging URL (`BASE_URL` env var), then add the API key.
@@ -138,8 +207,9 @@ Copy `.env.example`, set the variables in your shell, or add them as GitHub repo
 
 - **Structured outputs.** Claude's responses are validated against Pydantic schemas (`qa_ai/schemas.py`), so the pipeline never parses free text.
 - **Grounded code generation.** The generator is given the real page-object source and told to skip any case it can't express, instead of guessing selectors.
-- **Human in the loop.** Tickets are drafts by default. Generated tests carry the `ai_generated` marker so people can review them before merging.
+- **Human in the loop.** Tickets are drafts by default, and AI-written tickets need `--allow-ai-tickets` to be filed. Generated tests are written to `output/` and reviewed before they reach `tests/`.
+- **Deterministic priority.** Severity and the release verdict come from `qa-ai.toml` and a published formula, so they are the same in rule-based and Claude mode and can be audited.
 - **Honest results on shared public sites.** Tests use a demo account other visitors can't lock (`customer2@`), find products by search rather than catalog position, and pick seeded data, so a stranger's activity can't create a fake bug. Known limit: the sort test checks the first page only.
 - **Bot protection on CI runners.** Toolshop's website sits behind Cloudflare, which shows a "verifying you are not a bot" page to GitHub's cloud runners. The UI tests detect that page and skip with the reason instead of reporting fake failures, and the triage counts it as an environment problem. The Toolshop UI suite runs fully from a normal connection (your PC); its API, Restful-booker and Saucedemo suites run everywhere. The tests never try to get past the bot check.
-- **No duplicate tickets.** Each Jira ticket is labelled with a hash of its test id and looked up before filing, so nightly runs on the planted-bug sites don't re-file the same bugs.
-- **Cost and resilience.** Offline mode is used when there's no key and after an API error, so CI never fails because of the AI step.
+- **No duplicate tickets.** Each Jira ticket is labelled with a hash of its test id and looked up before filing, so nightly runs don't re-file the same bugs. Variations of one test failing the same way share a single ticket.
+- **Cost and resilience.** Rule-based mode is used when there's no key and after an API error, so CI never fails because of the AI step. The report says so, and the verdict becomes CONDITIONAL; use `--require-ai` to fail instead.

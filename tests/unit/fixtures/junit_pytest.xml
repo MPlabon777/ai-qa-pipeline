@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="3" skipped="0" tests="5" time="9.0">
+<testcase classname="tests.api.test_payments" name="test_refund_total" file="tests/api/test_payments.py" time="1.2"><failure message="AssertionError: refund total 10.00 != 12.00" type="AssertionError">assert 10.00 == 12.00</failure></testcase>
+<testcase classname="tests.ui.test_search" name="test_sort[asc]" file="tests/ui/test_search.py" time="1.0"><failure message="AssertionError: order wrong for 3 items" type="AssertionError">assert [3, 1, 2] == [1, 2, 3]</failure></testcase>
+<testcase classname="tests.ui.test_login" name="test_login_button" file="tests/ui/test_login.py" time="30.0"><failure message="TimeoutError: Timeout 30000ms exceeded. waiting for locator(&quot;#old-button&quot;)" type="TimeoutError">TimeoutError: Timeout 30000ms exceeded. waiting for locator("#old-button")</failure></testcase>
+<testcase classname="tests.ui.test_login" name="test_logout" file="tests/ui/test_login.py" time="0.5"/>
+<testcase classname="tests.api.test_payments" name="test_charge" file="tests/api/test_payments.py" time="0.5"/>
+</testsuite></testsuites>

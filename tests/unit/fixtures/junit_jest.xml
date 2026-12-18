@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="jest tests" tests="3" failures="1" errors="0" time="2.1">
+  <testsuite name="Checkout payment" errors="0" failures="1" skipped="1" timestamp="2026-12-17T10:00:00" time="2.1" tests="3">
+    <testcase classname="Checkout payment applies discount code" name="Checkout payment applies discount code" time="0.4">
+      <failure>Error: expect(received).toBe(expected) // Object.is equality
+
+Expected: 90
+Received: 100
+    at Object.&lt;anonymous&gt; (src/checkout/payment.test.ts:42:18)</failure>
+    </testcase>
+    <testcase classname="Checkout payment shows total" name="Checkout payment shows total" time="0.2"/>
+    <testcase classname="Checkout payment legacy flow" name="Checkout payment legacy flow" time="0">
+      <skipped/>
+    </testcase>
+  </testsuite>
+</testsuites>

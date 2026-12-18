@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.acme.orders.OrderServiceTest" time="1.5" tests="3" errors="1" skipped="0" failures="0">
+  <testcase name="createsOrder" classname="com.acme.orders.OrderServiceTest" time="0.3"/>
+  <testcase name="listsOrders" classname="com.acme.orders.OrderServiceTest" time="0.2"/>
+  <testcase name="connectsToDatabase" classname="com.acme.orders.OrderServiceTest" time="1.0">
+    <error message="Connection refused" type="java.net.ConnectException">java.net.ConnectException: Connection refused (ECONNREFUSED)
+	at com.acme.orders.Db.connect(Db.java:20)</error>
+  </testcase>
+</testsuite>

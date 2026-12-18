@@ -1,0 +1,69 @@
+# qa-ai settings for the demo project (three public practice sites).
+project = "AI QA pipeline demo"
+
+[[suites]]
+name = "Restful-booker API"
+match = ["*api.test_restful_booker*", "*api/test_restful_booker*"]
+
+[[suites]]
+name = "Toolshop API"
+match = ["*api.test_toolshop*", "*api/test_toolshop*"]
+
+[[suites]]
+name = "Toolshop UI"
+match = ["*toolshop*"]
+
+[[suites]]
+name = "AI-generated"
+match = ["*generated*"]
+
+[[suites]]
+name = "Saucedemo UI"
+match = ["tests.test_*", "tests/test_*"]
+
+[risk]
+default_impact = 2
+
+[[risk.areas]]
+name = "bookings"
+impact = 4
+keywords = ["booking"]
+
+[[risk.areas]]
+name = "checkout & payment"
+impact = 5
+keywords = ["checkout", "payment", "cart_line_prices", "total", "invoice"]
+
+[[risk.areas]]
+name = "account & security"
+impact = 5
+keywords = ["login", "log in", "log out", "logout", "sign_in", "sign in", "auth", "password", "token", "users_me", "credentials", "locked"]
+
+[[risk.areas]]
+name = "cart"
+impact = 4
+keywords = ["cart", "quantity"]
+
+[[risk.areas]]
+name = "catalog & search"
+impact = 3
+keywords = ["search", "sort", "filter", "category", "catalog", "product", "brand", "inventory"]
+
+[[risk.areas]]
+name = "contact & content"
+impact = 2
+keywords = ["contact", "label", "navigation", "toolbar"]
+
+[gate]
+block_on = ["S1", "S2"]
+min_confidence = 0.6
+
+[redaction]
+# Public demo sites and their published demo accounts are not secrets.
+allow = ["practicesoftwaretesting.com", "restful-booker.herokuapp.com", "saucedemo.com"]
+
+[testgen]
+pages_dir = "tests/pages"
+
+[jira]
+max_tickets = 25              # demo: draft every bug (company default is 10 per run)

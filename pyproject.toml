@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "qa-ai"
+dynamic = ["version"]
+description = "AI-assisted QA: prioritised test cases from requirements, risk-ranked triage of test failures from any JUnit XML"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["anthropic>=1.8.0", "pydantic>=2.7", "requests>=2.31"]
+
+[project.optional-dependencies]
+docx = ["python-docx>=1.1"]
+pdf = ["pypdf>=4.0"]
+demo = ["playwright>=1.45", "pytest>=8.0"]
+all = ["qa-ai[docx,pdf,demo]"]
+
+[project.scripts]
+qa-ai = "qa_ai.__main__:main"
+
+[tool.setuptools]
+packages = ["qa_ai"]
+
+[tool.setuptools.dynamic]
+version = { attr = "qa_ai.__version__" }

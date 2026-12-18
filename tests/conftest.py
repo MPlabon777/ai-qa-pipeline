@@ -3,6 +3,7 @@
 No pytest-playwright plugin: fixtures use the Playwright sync API directly.
 Env vars:
     BASE_URL  target site (default https://www.saucedemo.com)
+    SCREENSHOT_DIR  where failure screenshots go (default output/screenshots)
     HEADED=1  show the browser window
 """
 import os
@@ -15,7 +16,7 @@ from playwright.sync_api import sync_playwright
 from pages import InventoryPage, LoginPage
 
 ROOT = Path(__file__).resolve().parent.parent
-SCREENSHOT_DIR = ROOT / "output" / "screenshots"
+SCREENSHOT_DIR = Path(os.environ.get("SCREENSHOT_DIR", ROOT / "output" / "screenshots"))
 DEFAULT_TIMEOUT_MS = 10_000
 PASSWORD = "secret_sauce"
 

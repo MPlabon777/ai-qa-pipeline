@@ -23,9 +23,9 @@ jobs:
       JIRA_PROJECT_KEY: ${{ secrets.JIRA_PROJECT_KEY }}
       SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -38,10 +38,25 @@ jobs:
       - name: "Step 1 - AI generates test cases from requirements"
         run: python -m qa_ai generate requirements/checkout_requirements.md
 
-      - name: "Step 2 - Run UI regression suite"
+      - name: "Step 2 - Run UI + API suites (Saucedemo, Toolshop with-bugs, Restful-booker, Toolshop API)"
         id: tests
         continue-on-error: true
         run: python -m pytest --junitxml=output/junit.xml
+
+      - name: "Control - same Toolshop tests on the clean twin site (failures here = test bugs, not app bugs)"
+        id: control
+        if: always()
+        continue-on-error: true
+        env:
+          TOOLSHOP_URL: https://practicesoftwaretesting.com
+          TOOLSHOP_API_URL: https://api.practicesoftwaretesting.com
+          SCREENSHOT_DIR: output/control/screenshots
+        run: |
+          set +e
+          python -m pytest -m "toolshop or api" -k "not restful" --junitxml=output/control/junit.xml
+          rc=$?
+          python -m qa_ai triage output/control/junit.xml --out output/control/triage
+          exit $rc
 
       - name: "Step 3 - AI triages failures, drafts/files Jira tickets, notifies"
         if: always()
@@ -52,13 +67,14 @@ jobs:
 
       - name: Upload reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: qa-reports
           path: output/
 
       - name: Fail the build if the tests failed
-        if: steps.tests.outcome == 'failure'
+        if: steps.tests.outcome == 'failure' || steps.control.outcome == 'failure'
         run: |
           echo "Tests failed - see the AI triage summary above and the qa-reports artifact."
+          echo "Control run on the clean twin: ${{ steps.control.outcome }} (a failure there means a broken test)."
           exit 1

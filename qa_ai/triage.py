@@ -16,12 +16,14 @@ from .schemas import FailureTriage, TriageResult
 MAX_FAILURES = 25
 MAX_LOG_CHARS = 3500
 
-SYSTEM = """You are a senior SDET triaging automated UI test failures after a CI run.
+SYSTEM = """You are a senior SDET triaging automated UI and API test failures after a CI run.
 For each failure decide exactly one category:
 - product_bug: the application behaves wrong (wrong data, broken feature, assertion on business behaviour fails).
 - test_bug: the test itself is wrong (outdated/incorrect selector, bad test data, wrong assertion, code error in the test).
 - flaky: timing-dependent / non-deterministic (tight timing budgets, races, intermittent timeouts on elements that exist).
-- environment: infrastructure (network/DNS, 5xx from the server, browser not installed, CI resources).
+- environment: infrastructure (network/DNS errors, connection timeouts, site down, browser not installed, CI resources).
+  An API that answers a valid or invalid request with a status code the docs do not allow (e.g. 500 for bad
+  input, 200 where 201 is documented) is a product_bug, not environment.
 Use the error type, message, stack trace, stdout and duration as evidence; quote the decisive evidence in reasoning.
 Only product bugs get file_jira_ticket=true. Jira descriptions must contain: Summary, Steps to reproduce,
 Expected, Actual, Evidence (error excerpt), Environment. Be concise and factual - do not invent details
@@ -80,7 +82,10 @@ def parse_junit(path: Path) -> tuple[list[Failure], dict]:
 # ---------------------------------------------------------------- offline heuristics
 _RULES = [  # evaluated in order; first match wins
     ("environment", 0.8, r"net::ERR_|ECONNREFUSED|Name or service not known|getaddrinfo|HTTP 5\d\d|"
-                         r"Executable doesn't exist|browserType.launch"),
+                         r"Executable doesn't exist|browserType.launch|ConnectionError|ConnectTimeout|"
+                         r"ReadTimeout|Max retries exceeded|RemoteDisconnected|"
+                         # a fixture (login, token) that can't get in = site/account problem, not a test bug
+                         r"failed on setup[^\n]*(\b5\d\d\b|\b401\b|\b423\b|locked)"),
     ("flaky", 0.65, r"performance|budget|perf_counter|took \d+ ?ms|glitch"),
     ("test_bug", 0.75, r"TimeoutError.*waiting for locator|strict mode violation|NameError|AttributeError|"
                        r"TypeError|fixture '.*' not found|SyntaxError|ImportError|ModuleNotFoundError|"
@@ -101,13 +106,16 @@ def _node_id(f: Failure) -> str:
 
 
 def _offline_one(f: Failure) -> FailureTriage:
-    blob = f"{f.name}\n{f.error_type}\n{f.message}\n{f.details}"
+    # Judge by the error itself first; the full trace (test source, stdout) only if that is inconclusive,
+    # so a word in the test's code (e.g. "budget") cannot outvote the actual assertion message.
+    headline = f"{f.error_type}\n{f.message}"
+    blob = f"{f.name}\n{headline}\n{f.details}"
     # Unmatched <error> (setup/collection) is infrastructure, not the app; unmatched <failure> -> probable bug.
     category, conf = ("environment", 0.4) if f.kind == "error" else ("product_bug", 0.4)
-    for cat, c, pattern in _RULES:
-        if re.search(pattern, blob, re.I | re.S):
-            category, conf = cat, c
-            break
+    match = next(((cat, c) for text in (headline, blob) for cat, c, pattern in _RULES
+                  if re.search(pattern, text, re.I | re.S)), None)
+    if match:
+        category, conf = match
     first_line = (f.message or f.details).splitlines()[0][:160] if (f.message or f.details) else "failure"
     is_bug = category == "product_bug"
     return FailureTriage(
@@ -138,6 +146,22 @@ def _offline(failures: list[Failure]) -> TriageResult:
 
 # ---------------------------------------------------------------- reports
 _COLORS = {"product_bug": "#c62828", "test_bug": "#6a1b9a", "flaky": "#ef6c00", "environment": "#1565c0"}
+_SUITES = [("api.test_restful_booker", "Restful-booker API"), ("api.test_toolshop", "Toolshop API"),
+           ("toolshop", "Toolshop UI"), ("generated", "AI-generated"), ("tests.test_", "Saucedemo UI"), ("", "Other")]
+
+
+def suite_of(test_id: str) -> str:
+    """Which practice site/suite a test belongs to, from its id (tests.toolshop.test_x::test_y)."""
+    tid = test_id.replace("/", ".").replace("\\", ".")
+    return next(name for key, name in _SUITES if key in tid)
+
+
+def _by_suite(result: TriageResult) -> dict[str, dict[str, int]]:
+    table: dict[str, dict[str, int]] = {}
+    for t in result.triages:
+        row = table.setdefault(suite_of(t.test_id), {c: 0 for c in _COLORS})
+        row[t.category] += 1
+    return table
 
 
 def _markdown(result: TriageResult, stats: dict, tickets: dict, mode: str) -> str:
@@ -146,14 +170,14 @@ def _markdown(result: TriageResult, stats: dict, tickets: dict, mode: str) -> st
         f"**Run:** {stats['total']} tests · ✅ {stats['passed']} passed · ❌ {stats['failed']} failed · "
         f"⏭️ {stats['skipped']} skipped · triage mode: `{mode}`", "",
         f"**Release recommendation:** {result.release_recommendation}", "",
-        "| Test | Category | Confidence | Jira | Suggested action |", "|---|---|---|---|---|",
+        "| Suite | Test | Category | Confidence | Jira | Suggested action |", "|---|---|---|---|---|---|",
     ]
     def cell(s: str) -> str:
         return str(s).replace("|", "\\|").replace("\r", " ").replace("\n", " ")
 
     for t in result.triages:
         ticket = tickets.get(t.test_id, "—")
-        lines.append(f"| `{cell(t.test_id.split('::')[-1])}` | **{t.category}** | {t.confidence:.0%} | "
+        lines.append(f"| {suite_of(t.test_id)} | `{cell(t.test_id.split('::')[-1])}` | **{t.category}** | {t.confidence:.0%} | "
                      f"{cell(ticket)} | {cell(t.suggested_action)} |")
     lines += ["", "<details><summary>Reasoning per failure</summary>", ""]
     lines += [f"- **{cell(t.test_id)}** — {cell(t.reasoning)}" for t in result.triages]
@@ -165,8 +189,16 @@ def _html(result: TriageResult, stats: dict, tickets: dict, mode: str) -> str:
     e = html.escape
     counts = {c: sum(t.category == c for t in result.triages) for c in _COLORS}
     chips = "".join(f'<span class="chip" style="background:{_COLORS[c]}">{c}: {n}</span>' for c, n in counts.items())
+    suites = "".join(
+        f"<tr><td>{e(name)}</td>" + "".join(f"<td>{row[c] or ''}</td>" for c in _COLORS)
+        + f"<td><b>{sum(row.values())}</b></td></tr>"
+        for name, row in _by_suite(result).items()
+    )
+    suite_table = (f'<h2>Failures by site</h2><div class="scroll"><table><tr><th>Site / suite</th>'
+                   + "".join(f"<th>{c}</th>" for c in _COLORS) + f"<th>Total</th></tr>{suites}</table></div>"
+                   ) if suites else ""
     rows = "".join(
-        f"<tr><td><code>{e(t.test_id)}</code></td>"
+        f"<tr><td>{e(suite_of(t.test_id))}</td><td><code>{e(t.test_id)}</code></td>"
         f'<td><span class="chip" style="background:{_COLORS[t.category]}">{t.category}</span></td>'
         f"<td>{t.confidence:.0%}</td><td>{e(tickets.get(t.test_id, '—'))}</td>"
         f"<td>{e(t.reasoning)}</td><td>{e(t.suggested_action)}</td></tr>"
@@ -182,12 +214,13 @@ def _html(result: TriageResult, stats: dict, tickets: dict, mode: str) -> str:
 table{{border-collapse:collapse;width:100%;margin:16px 0}}td,th{{border:1px solid #ddd;padding:8px;vertical-align:top;font-size:13px}}
 th{{background:#f4f4f4;text-align:left}}.kpi{{display:flex;gap:16px;margin:16px 0}}
 .kpi div{{background:#f7f7f9;border-radius:8px;padding:12px 18px}}.kpi b{{font-size:22px;display:block}}
-pre{{background:#f7f7f9;padding:12px;white-space:pre-wrap}}.rec{{background:#fff8e1;border-left:4px solid #f9a825;padding:12px}}</style></head>
+pre{{background:#f7f7f9;padding:12px;white-space:pre-wrap}}.scroll{{overflow-x:auto}}.scroll table{{min-width:960px}}code{{overflow-wrap:anywhere}}td:nth-child(2){{min-width:220px}}
+.kpi{{flex-wrap:wrap}}@media(max-width:700px){{body{{margin:12px}}}}.rec{{background:#fff8e1;border-left:4px solid #f9a825;padding:12px}}</style></head>
 <body><h1>🤖 AI Test Failure Triage</h1><p>Generated {datetime.now():%Y-%m-%d %H:%M} · mode: <code>{mode}</code></p>
 <div class="kpi"><div><b>{stats['total']}</b>tests</div><div><b>{stats['passed']}</b>passed</div>
 <div><b>{stats['failed']}</b>failed</div><div><b>{stats['skipped']}</b>skipped</div><div><b>{stats['duration_s']:.0f}s</b>duration</div></div>
 <p class="rec"><b>Release recommendation:</b> {e(result.release_recommendation)}</p><p>{chips}</p>
-<table><tr><th>Test</th><th>Category</th><th>Confidence</th><th>Jira</th><th>Reasoning</th><th>Action</th></tr>{rows}</table>
+{suite_table}<h2>Failures</h2><div class="scroll"><table><tr><th>Suite</th><th>Test</th><th>Category</th><th>Confidence</th><th>Jira</th><th>Reasoning</th><th>Action</th></tr>{rows}</table></div>
 <h2>Drafted Jira tickets</h2>{jira}</body></html>"""
 
 

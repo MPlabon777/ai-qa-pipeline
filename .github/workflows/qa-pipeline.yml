@@ -73,9 +73,21 @@ jobs:
         run: |
           set +e
           python -m pytest -m "toolshop or api" -k "not restful" --junitxml=output/control/junit.xml
-          rc=$?
           qa-ai triage output/control/junit.xml --out output/control/triage --offline --no-history
-          exit $rc
+          # The clean twin has no planted bugs, so any failure there that is NOT an environment problem
+          # (site down, shared demo account locked by another visitor...) means one of our tests is wrong.
+          python - <<'PY'
+          import json, sys
+          t = json.load(open("output/control/triage/triage_result.json"))["triages"]
+          real = [x["test_id"] for x in t if x["category"] != "environment"]
+          env = [x["test_id"] for x in t if x["category"] == "environment"]
+          if env:
+              print(f"::notice title=Clean twin site unavailable for {len(env)} test(s)::Shared public demo site "
+                    "or account problem (not our tests): " + ", ".join(i.split("::")[-1] for i in env))
+          if real:
+              print("::error title=Broken test::Failed on the clean twin too: " + ", ".join(real))
+              sys.exit(1)
+          PY
 
       # The reusable action from this repo (action.yml) - the same one other projects use:
       #   uses: MPlabon777/ai-qa-pipeline@v0

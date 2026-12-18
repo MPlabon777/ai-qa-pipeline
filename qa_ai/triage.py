@@ -81,7 +81,7 @@ def parse_junit(path: Path) -> tuple[list[Failure], dict]:
 
 # ---------------------------------------------------------------- offline heuristics
 _RULES = [  # evaluated in order; first match wins
-    ("environment", 0.8, r"net::ERR_|ECONNREFUSED|Name or service not known|getaddrinfo|HTTP 5\d\d|"
+    ("environment", 0.8, r"Performing security verification|bot-protection|cf-challenge|net::ERR_|ECONNREFUSED|Name or service not known|getaddrinfo|HTTP 5\d\d|"
                          r"Executable doesn't exist|browserType.launch|ConnectionError|ConnectTimeout|"
                          r"ReadTimeout|Max retries exceeded|RemoteDisconnected|"
                          # a fixture (login, token) that can't get in = site/account problem, not a test bug

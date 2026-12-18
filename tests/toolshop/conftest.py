@@ -13,7 +13,7 @@ import os
 import pytest
 from playwright.sync_api import expect
 
-from toolshop.pages import HomePage
+from toolshop.pages import BotCheckBlocked, HomePage
 
 WITH_BUGS_URL = "https://with-bugs.practicesoftwaretesting.com"
 CLEAN_URL = "https://practicesoftwaretesting.com"
@@ -47,4 +47,8 @@ def _toolshop_expect_timeout():
 
 @pytest.fixture
 def home(page, toolshop_url) -> HomePage:
-    return HomePage(page, toolshop_url).open()
+    try:
+        return HomePage(page, toolshop_url).open()
+    except BotCheckBlocked as e:
+        # Not an app bug and not a test bug: the site won't serve this network. Skip with the reason.
+        pytest.skip(str(e))

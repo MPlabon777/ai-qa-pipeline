@@ -41,7 +41,9 @@ To show this working, the project includes a **demo**: 45 automatic tests agains
 
 ![Screenshot evidence of the cart bug](images/03-bug-evidence-cart.png)
 
-**6. The same thing on GitHub, automatically after every change** (proof it works, not just on one computer): open the project's **[Actions tab](https://github.com/MPlabon777/ai-qa-pipeline/actions)**. Every run there installs the tool, runs the tests, explains the failures and shows the verdict in its summary.
+**6. The same thing on GitHub, automatically after every change** (proof it works, not just on one computer). Every run installs the tool, runs the tests, explains the failures and gives the verdict. Here it passed (green tick) and flagged **Release gate: HOLD**, because the demo websites contain serious planted bugs. See all runs in the **[Actions tab](https://github.com/MPlabon777/ai-qa-pipeline/actions)**.
+
+![A GitHub run: success, with the HOLD verdict](images/06-github-actions.png)
 
 ## Try it yourself in about 10 minutes (Windows)
 

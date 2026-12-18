@@ -7,9 +7,20 @@ name: Release
 # 4. optionally publishes to PyPI as "qa-ai-triage" (off until the repo variable PYPI_PUBLISH is "true"
 #    and a PyPI "trusted publisher" is set up for this repo and the `pypi` environment - no token needed)
 
+# Already released, now want it on PyPI? Actions > Release > Run workflow > tag: v0.4.0
+# (re-builds that tag and runs only the PyPI job).
+
 on:
   push:
     tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag to (re)publish to PyPI, e.g. v0.4.0"
+        required: true
+
+env:
+  TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
 
 permissions:
   contents: read
@@ -20,6 +31,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ env.TAG }}
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
@@ -27,8 +40,8 @@ jobs:
       - name: Tag must match the package version
         run: |
           version=$(python -c "import re;print(re.search(r'__version__ = \"(.+?)\"', open('qa_ai/__init__.py').read()).group(1))")
-          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME does not match qa_ai.__version__ ($version)"; exit 1
+          if [ "v$version" != "$TAG" ]; then
+            echo "::error::Tag $TAG does not match qa_ai.__version__ ($version)"; exit 1
           fi
 
       - name: Unit tests
@@ -56,6 +69,7 @@ jobs:
 
   github-release:
     needs: build
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
       contents: write          # create the release and move the major tag

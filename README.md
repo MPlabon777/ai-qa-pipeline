@@ -120,10 +120,18 @@ Bump `__version__` in `qa_ai/__init__.py`, then push a matching tag: `git tag v0
 4. Publishes a GitHub Release with both files attached.
 5. Moves the `v0` tag, so `@v0` users get the update.
 
-Publishing to PyPI is ready but off. To turn it on:
-1. On pypi.org, add a "trusted publisher" for this repository, with the workflow `release.yml` and the environment `pypi`.
-2. Create the `pypi` environment in the repo settings.
-3. Set the repository variable `PYPI_PUBLISH` to `true`.
+Publishing to PyPI is ready but off. The GitHub side (the `pypi` environment) is already set up. To turn it on:
+1. On pypi.org, under **Your account → Publishing → Add a new pending publisher**, enter:
+
+   | Field | Value |
+   |---|---|
+   | PyPI project name | `qa-ai-triage` |
+   | Owner | `MPlabon777` |
+   | Repository name | `ai-qa-pipeline` |
+   | Workflow name | `release.yml` |
+   | Environment name | `pypi` |
+2. Set the repository variable `PYPI_PUBLISH` to `true`.
+3. Publish: either push the next version tag, or for an existing release go to **Actions → Release → Run workflow** and enter its tag, for example `v0.4.0`.
 
 No PyPI token is stored anywhere.
 

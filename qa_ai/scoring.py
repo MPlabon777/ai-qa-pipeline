@@ -150,7 +150,9 @@ class Gate:
 
 def gate(triages, scores: dict[str, Score], stats: dict, cfg: Config, notes: list[str]) -> Gate:
     if not triages:
-        return Gate("SHIP", 0, [f"all {stats['total']} tests passed" if stats["total"] else "no tests found"])
+        ran = stats["total"] - stats.get("skipped", 0)
+        skipped = f" ({stats['skipped']} skipped)" if stats.get("skipped") else ""
+        return Gate("SHIP", 0, [f"all {ran} tests that ran passed{skipped}" if ran else "no tests ran"])
     blocking = [t for t in triages if t.category == "product_bug" and t.confidence >= cfg.min_confidence
                 and scores[t.test_id].severity in cfg.block_on]
     env_share = sum(t.category == "environment" for t in triages) / max(stats["total"], 1)

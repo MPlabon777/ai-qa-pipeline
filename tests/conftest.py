@@ -5,6 +5,7 @@ Env vars:
     BASE_URL  target site (default https://www.saucedemo.com)
     SCREENSHOT_DIR  where failure screenshots go (default output/screenshots)
     HEADED=1  show the browser window
+    SLOWMO=300  pause N milliseconds between browser actions, so a person can follow along
 """
 import os
 import re
@@ -30,7 +31,7 @@ def base_url() -> str:
 def browser():
     headed = os.environ.get("HEADED", "0") == "1"
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(headless=not headed)
+        browser = pw.chromium.launch(headless=not headed, slow_mo=int(os.environ.get("SLOWMO", "0") or 0))
         yield browser
         browser.close()
 

@@ -295,7 +295,7 @@ th{{background:#f4f4f4;text-align:left}}.kpi{{display:flex;flex-wrap:wrap;gap:12
 .verdict h2{{margin:0 0 6px;color:{_VERDICT_COLORS[g.verdict]}}}.muted{{color:#777;font-size:12px}}
 .note{{background:#fff8e1;border-left:4px solid #f9a825;padding:8px 12px}}pre{{background:#f7f7f9;padding:12px;white-space:pre-wrap}}
 .scroll{{overflow-x:auto}}.scroll table{{min-width:900px}}code{{overflow-wrap:anywhere}}details summary{{cursor:pointer;color:#1565c0}}
-ul.top li{{margin-bottom:8px}}</style></head><body>
+ul.top li{{margin-bottom:8px}}.verdict li,ul.top li,h1{{overflow-wrap:anywhere}}</style></head><body>
 <h1>{e(ctx['project'])} - test triage</h1>
 <p class="muted">{datetime.now():%Y-%m-%d %H:%M} · triage: {e(ctx['mode'])} · config: {e(ctx['config_source'])} · qa-ai {e(ctx['version'])}</p>
 <div class="verdict"><h2>{g.verdict}</h2><ul>{reasons}</ul></div>{notes}

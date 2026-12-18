@@ -210,6 +210,17 @@ def _cluster_labels(scores: dict[str, Score]) -> dict[str, str]:
     return {c: f"G{i} ({sizes[c]})" for i, c in enumerate(big, 1)}
 
 
+def _short_path(source: str) -> str:
+    """Show the config file relative to the current folder, so reports don't reveal local folder names."""
+    path, _, rest = source.partition(" [")
+    try:
+        rel = os.path.relpath(path)
+        path = rel if not rel.startswith("..") else Path(path).name
+    except ValueError:  # other drive on Windows
+        path = Path(path).name
+    return path + (f" [{rest}" if rest else "")
+
+
 def _cell(s) -> str:
     return str(s).replace("|", "\\|").replace("\r", " ").replace("\n", " ")
 
@@ -388,7 +399,7 @@ def triage(junit: Path, out_dir: Path, cfg: Config, redactor: Redactor, create_j
 
     ctx = {"gate": g, "stats": stats, "triages": triages, "scores": scores, "tickets": tickets, "mode": mode,
            "notes": notes, "project": cfg.project, "failures": by_id, "out_dir": out_dir, "redactions": counts,
-           "config_source": cfg.source, "version": __version__}
+           "config_source": _short_path(cfg.source), "version": __version__}
     md = redactor(_markdown(ctx))
     (out_dir / "triage_report.md").write_text(md, encoding="utf-8")
     (out_dir / "triage_report.html").write_text(_html(ctx), encoding="utf-8")

@@ -1,5 +1,12 @@
 # AI QA Pipeline — AI writes the tests → CI runs them → AI triages failures into Jira
 
+[![AI QA Pipeline](https://github.com/MPlabon777/ai-qa-pipeline/actions/workflows/qa-pipeline.yml/badge.svg)](https://github.com/MPlabon777/ai-qa-pipeline/actions/workflows/qa-pipeline.yml)
+
+> **New here, or not technical?** Start with **[docs/GETTING_STARTED.md](docs/GETTING_STARTED.md)**: plain-language steps with screenshots. On Windows, after installing Python, you just double-click **`run-demo.bat`**. It installs everything, runs the tests in a visible browser and opens the report. To check your own team's results, drag the test-results file onto **`check-my-results.bat`**.
+
+![The report qa-ai produces: verdict and top risks first](docs/images/01-report-verdict.png)
+
+
 An end-to-end, AI-augmented QA workflow built with **Python, Playwright, PyTest, requests, Claude (Anthropic API), GitHub Actions, Jira and Slack/Teams**.
 
 **For corporate teams:** a risk-based priority model your team configures, a deterministic release gate (SHIP / CONDITIONAL / HOLD), redaction of secrets and personal data, an AI on/off policy, an audit log, and a `qa-ai` command that works with test results from **any** tool that writes JUnit XML. See [docs/ANALYSIS.md](docs/ANALYSIS.md) for what it tests and how it prioritises, and [SECURITY.md](SECURITY.md) for data handling.
@@ -187,6 +194,9 @@ Every row in the report shows its own calculation. Claude can re-classify a fail
 | `tests/` (root) | Saucedemo UI suite (Playwright, Page Object Model in `tests/pages/`) with a screenshot on every failure |
 | `tests/toolshop/` | Toolshop UI suite: catalog, search, sorting, cart math, login, contact form (17 cases) |
 | `tests/api/` | API suite with `requests`: restful-booker and the Toolshop REST API: status codes, schema, auth, CRUD, validation (13 cases) |
+| `run-demo.bat` / `run-demo.sh` | One-click demo: install, run the tests in a visible browser, triage, open the report |
+| `check-my-results.bat` | Drag a JUnit XML file onto it and get the report |
+| `docs/GETTING_STARTED.md` | Plain-language guide with screenshots, for non-technical users |
 | `action.yml` | The reusable GitHub Action (`uses: MPlabon777/ai-qa-pipeline@v0`) |
 | `pyproject.toml` | Package `qa-ai-triage`, which installs the `qa-ai` command |
 | `.github/workflows/release.yml` | Tag `vX.Y.Z` → tests, build, GitHub Release with the wheel, `v0` tag moved, optional PyPI |

@@ -6,3 +6,9 @@ output/
 .venv/
 graphify-out/
 .qa-ai/
+
+# private working notes (never published)
+PROGRESS.md
+*.egg-info/
+build/
+dist/

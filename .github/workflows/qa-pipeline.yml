@@ -56,7 +56,11 @@ jobs:
       - name: "Step 2 - Run UI + API suites (Saucedemo, Toolshop with-bugs, Restful-booker, Toolshop API)"
         id: tests
         continue-on-error: true
-        run: python -m pytest --ignore=tests/unit --junitxml=output/junit.xml
+        # Failing tests are expected here (the demo sites have planted bugs); the triage step below decides
+        # what they mean, so this step only notes them instead of showing an error.
+        run: |
+          python -m pytest --ignore=tests/unit --junitxml=output/junit.xml \
+            || echo "::notice title=Tests finished with failures::Expected on the demo sites - see the triage verdict below."
 
       - name: "Control - same Toolshop tests on the clean twin site (failures here = test bugs, not app bugs)"
         id: control

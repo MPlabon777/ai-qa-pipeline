@@ -93,7 +93,7 @@ Details are in [SECURITY.md](../SECURITY.md). In short:
 - **AI-written Jira tickets need a human OK** in Claude mode. Tickets are capped per run, and priority comes from severity, never from the model.
 - **AI-generated test code is written outside the test folder,** so it is reviewed before CI can run it.
 - **CI follows least privilege:** read-only token, secrets only on the steps that use them, and reports kept 7 days.
-- **Unit tests for the tool itself:** 43 tests covering pytest, Jest and Maven JUnit formats, scoring, the gate, redaction, config and the CLI. They run in CI with no network.
+- **Unit tests for the tool itself:** 55 tests covering pytest, Jest and Maven JUnit formats, scoring, the gate, redaction, config and the CLI. They run in CI with no network.
 
 ## 5. Still open, and worth doing next
 

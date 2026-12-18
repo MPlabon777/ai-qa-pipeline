@@ -50,7 +50,7 @@ qa-ai doctor      # shows what is set up and what is missing
    | Jest | `jest-junit` |
    | Maven / Gradle | surefire XML reports |
    | .NET | `dotnet test --logger junit` |
-4. **In CI:** `qa-ai triage results.xml --gate --notify` fails the build only when the release gate says HOLD. Add `--create-jira` on your main branch to file tickets.
+4. **In CI:** `qa-ai triage results.xml --gate --notify` fails the build only when the release gate says HOLD. Add `--create-jira` on your main branch to file tickets. In the included GitHub workflow, a HOLD blocks the build once you set the repository variable `QA_GATE_ENFORCE` to `true` (Settings → Secrets and variables → Actions → Variables). It is off in this demo repo, whose practice sites always contain bugs.
 
 | Command | Does |
 |---|---|
@@ -100,11 +100,11 @@ Every row in the report shows its own calculation. Claude can re-classify a fail
 | `qa_ai/config.py` | `qa-ai.toml` / `pyproject [tool.qa-ai]` settings with safe defaults; `.env` loading |
 | `qa_ai/redact.py`, `qa_ai/audit.py` | Secret and personal-data masking; append-only audit log (sizes and hashes, never content) |
 | `qa-ai.toml` | The demo project's settings: suites and business risk areas for the three practice sites |
-| `tests/unit/` | 43 unit tests for the tool itself (JUnit from pytest, Jest and Maven; scoring; gate; redaction; config; CLI), no network |
+| `tests/unit/` | 55 unit tests for the tool itself (JUnit from pytest, Jest and Maven; scoring; gate; redaction; config; CLI), no network |
 | `tests/` (root) | Saucedemo UI suite (Playwright, Page Object Model in `tests/pages/`) with a screenshot on every failure |
 | `tests/toolshop/` | Toolshop UI suite: catalog, search, sorting, cart math, login, contact form (17 cases) |
 | `tests/api/` | API suite with `requests`: restful-booker and the Toolshop REST API: status codes, schema, auth, CRUD, validation (13 cases) |
-| `.github/workflows/qa-pipeline.yml` | CI on push/PR, nightly on weekdays, and manual runs |
+| `.github/workflows/qa-pipeline.yml` | CI on push/PR and manual runs: unit tests, demo suites, control run, triage and gate. A nightly schedule is included but commented out in this demo |
 
 ## Sites under test
 
@@ -200,7 +200,7 @@ Copy `.env.example` to `.env` (it is loaded automatically), set the variables in
 2. Run `pytest` across the three practice sites: 45 tests, 25 red.
 3. Run `triage` and open the HTML report. The **HOLD** banner explains itself: the worst bugs are the security ones (an API that returns password hashes, a delete that needs no login), ahead of catalog sorting. Open "why" on any row to see its risk calculation.
 4. Show the control run: the same Toolshop tests pass on the clean twin, proving the red ones are real bugs.
-5. Show `.github/workflows/qa-pipeline.yml`: the same flow runs on every push and nightly, and posts to Slack/Teams.
+5. Show `.github/workflows/qa-pipeline.yml`: the same flow runs on every push (and nightly once enabled), posts to Slack/Teams, and blocks the merge on a HOLD when `QA_GATE_ENFORCE` is on.
 6. Next steps: connect it to our Jira project and our app's staging URL (`BASE_URL` env var), then add the API key.
 
 ## Design notes

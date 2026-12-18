@@ -4,8 +4,10 @@ on:
   push:
   pull_request:
   workflow_dispatch:
-  schedule:
-    - cron: "0 6 * * 1-5"   # nightly regression, weekdays 06:00 UTC
+  # Nightly regression: off in this demo repo (its practice sites always have bugs, so it would
+  # email a HOLD every morning). For a real project, uncomment:
+  # schedule:
+  #   - cron: "0 6 * * 1-5"   # weekdays 06:00 UTC
 
 permissions:
   contents: read      # least privilege: the jobs only read the repo
@@ -108,13 +110,25 @@ jobs:
           path: output/
           retention-days: 7   # reports hold (redacted) test logs
 
-      - name: Fail the build when the release gate says HOLD (or the control run finds a broken test)
-        if: always() && (steps.triage.outputs.code != '0' || steps.control.outcome == 'failure')
+      # A HOLD fails the build only when the repo variable QA_GATE_ENFORCE is "true"
+      # (Settings > Secrets and variables > Actions > Variables). Off in this demo repo, whose practice
+      # sites always contain planted bugs; turn it on for a real project so a HOLD blocks the merge.
+      # Tool/setup errors (exit 2/3) and a failing control run always fail the build.
+      - name: Fail the build on a blocking release gate, a tool error, or a broken test
+        if: >-
+          always() && (
+            (steps.triage.outputs.code == '1' && vars.QA_GATE_ENFORCE == 'true') ||
+            (steps.triage.outputs.code != '0' && steps.triage.outputs.code != '1') ||
+            steps.control.outcome == 'failure')
         run: |
           case "${{ steps.triage.outputs.code }}" in
-            1) echo "Release gate: HOLD - see the triage summary above." ;;
+            1) echo "Release gate: HOLD (enforced by QA_GATE_ENFORCE) - see the triage summary above." ;;
             0) echo "Release gate: not blocking." ;;
             *) echo "qa-ai did not produce a verdict (exit ${{ steps.triage.outputs.code }}) - fix the setup problem shown above." ;;
           esac
           echo "Control run on the clean twin: ${{ steps.control.outcome }} (a failure there means a broken test)."
           exit 1
+
+      - name: Note a HOLD that is not enforced
+        if: always() && steps.triage.outputs.code == '1' && vars.QA_GATE_ENFORCE != 'true'
+        run: echo "::warning::Release gate says HOLD (see the summary). Not failing the build because QA_GATE_ENFORCE is not 'true'."

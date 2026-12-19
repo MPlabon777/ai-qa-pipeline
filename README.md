@@ -37,8 +37,8 @@ The demo runs **45 UI and API tests against three public practice applications t
 | From | Command |
 |---|---|
 | GitHub, latest | `pip install "qa-ai-triage[docx,pdf] @ git+https://github.com/MPlabon777/ai-qa-pipeline"` |
-| GitHub, a fixed version | `pip install "qa-ai-triage[docx,pdf] @ git+https://github.com/MPlabon777/ai-qa-pipeline@v0.4.0"` |
-| A release file | download `qa_ai_triage-0.4.0-py3-none-any.whl` from the GitHub Release, then `pip install qa_ai_triage-0.4.0-py3-none-any.whl` |
+| GitHub, a fixed version | `pip install "qa-ai-triage[scan,docx,pdf] @ git+https://github.com/MPlabon777/ai-qa-pipeline@v0.5.0"` |
+| A release file | download `qa_ai_triage-0.5.0-py3-none-any.whl` from the GitHub Release, then `pip install qa_ai_triage-0.5.0-py3-none-any.whl` |
 | PyPI, once published | `pip install "qa-ai-triage[docx,pdf]"` |
 | A clone, to develop it | `pip install -e ".[all]"` |
 
@@ -108,7 +108,7 @@ Scan findings are scored by their own risk areas (broken pages and links = 4, ph
 
       - name: Triage
         if: always()
-        uses: MPlabon777/ai-qa-pipeline@v0          # or @v0.4.0 to pin exactly
+        uses: MPlabon777/ai-qa-pipeline@v0          # or @v0.5.0 to pin exactly
         with:
           junit: results.xml
           notify: "true"                            # Slack/Teams, if a webhook is set
@@ -143,11 +143,11 @@ What the action does:
 
 **Outputs:** `verdict` (SHIP / CONDITIONAL / HOLD), `exit-code` (0 done, 1 HOLD, 2 bad input, 3 setup problem) and `report` (path to the HTML report). For example, `if: steps.triage.outputs.verdict == 'HOLD'`.
 
-This repo's own CI uses the same action (`uses: ./`), so every push tests it. While the repo is private, other repositories can use the action only if they belong to the same account and the repo allows it (Settings → Actions → General → Access). Otherwise make the repo public, or copy `action.yml` into your organisation's actions repo.
+This repo's own CI uses the same action (`uses: ./`), so every push tests it. Because the repo is public, any repository can use the action. Organisations that only allow approved actions can copy `action.yml` into their own actions repo.
 
 ### Releases
 
-Bump `__version__` in `qa_ai/__init__.py`, then push a matching tag: `git tag v0.4.0`, then `git push origin v0.4.0`. The release workflow (`.github/workflows/release.yml`) then:
+Bump `__version__` in `qa_ai/__init__.py`, then push a matching tag: `git tag v0.5.0`, then `git push origin v0.5.0`. The release workflow (`.github/workflows/release.yml`) then:
 1. Checks that the tag matches the version.
 2. Runs the unit tests.
 3. Builds the wheel and source package and test-installs the wheel in a clean environment.
@@ -229,7 +229,7 @@ Every row in the report shows its own calculation. Claude can re-classify a fail
 | `action.yml` | The reusable GitHub Action (`uses: MPlabon777/ai-qa-pipeline@v0`) |
 | `pyproject.toml` | Package `qa-ai-triage`, which installs the `qa-ai` command |
 | `.github/workflows/release.yml` | Tag `vX.Y.Z` → tests, build, GitHub Release with the wheel, `v0` tag moved, optional PyPI |
-| `.github/workflows/qa-pipeline.yml` | CI on push/PR and manual runs: unit tests, demo suites, control run, triage and gate. A nightly schedule is included but commented out in this demo |
+| `.github/workflows/qa-pipeline.yml` | CI on push/PR and manual runs: unit tests, demo suites, control run, triage and gate, and a demo `qa-ai scan` of a practice site. A nightly schedule is included but commented out in this demo |
 
 ## Sites under test
 

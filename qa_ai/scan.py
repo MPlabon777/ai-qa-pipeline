@@ -379,6 +379,7 @@ def add_scan_defaults(cfg: Config) -> None:
 # ---------------------------------------------------------------- crawl
 def scan(url: str, out_dir: Path, max_pages: int = 20, phone: bool = True, headed: bool = False,
          delay: float = 0.5, budget_s: float = 8.0, max_links: int = 150) -> Path:
+    start = normalise_start(url)          # a bad address is reported before a missing browser add-on
     try:
         from playwright.sync_api import Error as PWError
         from playwright.sync_api import sync_playwright
@@ -387,7 +388,6 @@ def scan(url: str, out_dir: Path, max_pages: int = 20, phone: bool = True, heade
                              "then: python -m playwright install chromium") from None
     import requests
 
-    start = normalise_start(url)
     max_pages = max(1, max_pages)
     out_dir.mkdir(parents=True, exist_ok=True)
     shots = out_dir / "screenshots"

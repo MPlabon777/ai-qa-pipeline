@@ -114,6 +114,15 @@ jobs:
           JIRA_PROJECT_KEY: ${{ secrets.JIRA_PROJECT_KEY }}
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
 
+      - name: "Step 4 - Scan a website with no test code (qa-ai scan on a practice site)"
+        if: always()
+        continue-on-error: true
+        # Read-only crawl of a public practice site with planted problems (broken images, accessibility
+        # issues). Its verdict is a demo; it never fails this build.
+        run: |
+          qa-ai scan https://the-internet.herokuapp.com --max-pages 10 --out output/scan --offline --no-history \
+            || echo "::notice title=Scan finished with findings::Expected on this practice site - see output/scan."
+
       - name: Upload reports
         if: always()
         uses: actions/upload-artifact@v7

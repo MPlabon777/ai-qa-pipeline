@@ -9,6 +9,7 @@ This page is for the security, privacy or compliance reviewer deciding whether a
 | **Anthropic Claude API** | `generate`: the requirements document (and with `--code`, the page-object source). `triage`: for the highest-risk failures, the test id, error message, stack trace (max 3,500 chars) and captured output (max 1,200 chars). All **after redaction**, capped at 60,000 chars per request. | Only when credentials exist and `[llm] policy` is `auto` or `on`. | `[llm] policy = "off"`, `QA_AI_LLM_POLICY=off`, `QA_AI_OFFLINE=1` or `--offline`. Then **no request is made to Anthropic at all**. |
 | **Jira** | Ticket summary, description (steps, expected/actual, error excerpt), labels, priority. Redacted. | Only with `--create-jira` **and** all `JIRA_*` settings. In Claude mode also only with `--allow-ai-tickets`. | Leave out `--create-jira`: tickets are written as drafts to `output/triage/jira_drafts.json`. |
 | **Slack / Teams** | Verdict, counts, up to 3 reasons and 10 ticket keys. Redacted. | Only with `--notify` and a webhook URL set. | Leave out `--notify`. |
+| **The website you scan** (`qa-ai scan`) | Ordinary page visits (GET requests) from a browser and, for link checks, a small `requests` client that identifies itself as `qa-ai-scan`. Never form data, logins or clicks. Pages and screenshots stay on your machine. | Only when you run `qa-ai scan <address>`, and only that site: links to other sites are never followed. `robots.txt` is honoured for every page except the address you gave. | Don't run `scan`. Lower the load with `--max-pages` and a larger `--delay`. |
 | **CI artifacts / local files** | HTML, Markdown and JSON reports, Jira drafts, audit log. Redacted. | Every run. | Artifacts are kept 7 days in the provided GitHub workflow (`retention-days`). |
 
 Nothing else is contacted. There is no telemetry.
@@ -79,7 +80,7 @@ The request uses Anthropic's server-side refusal fallback (`fallbacks="default"`
 
 ## 7. Network
 
-- **Proxies:** both the Anthropic SDK and `requests` honour `HTTPS_PROXY` / `NO_PROXY`.
+- **Proxies:** both the Anthropic SDK and `requests` honour `HTTPS_PROXY` / `NO_PROXY`. The scan's browser (Chromium) uses the system proxy settings.
 - **Corporate TLS:** set `SSL_CERT_FILE` (Anthropic SDK) and `REQUESTS_CA_BUNDLE` (Jira, Slack, Teams) to your company CA bundle.
 - **Gateways:** `ANTHROPIC_BASE_URL` points the SDK at a company gateway.
 - **Choosing the model:** `QA_AI_MODEL` or `[llm] model`.

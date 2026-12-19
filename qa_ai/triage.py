@@ -137,6 +137,12 @@ def _node_id(f: Failure) -> str:
     return "::".join([path, *cls, f.name])
 
 
+def _repro(f: Failure) -> str:
+    if f.classname.startswith("scan.") and f.file.startswith("http"):
+        return f"Open {f.file} in a browser (found by `qa-ai scan`, check `{f.name}`)"
+    return f"Run `pytest \"{_node_id(f)}\"`"
+
+
 # ---------------------------------------------------------------- offline heuristics
 _RULES = [  # evaluated in order; first match wins
     ("environment", 0.8, r"Performing security verification|bot-protection|cf-challenge|net::ERR_|ECONNREFUSED|"
@@ -180,7 +186,7 @@ def _offline_one(f: Failure, extra_rules: list[tuple[str, float, str]] = ()) -> 
         file_jira_ticket=is_bug,
         jira_summary=f"[Automated] {f.name} failed: {first_line[:90]}",
         jira_description=(f"*Summary:* Automated test `{f.test_id}` failed.\n"
-                          f"*Steps to reproduce:* Run `pytest \"{_node_id(f)}\"`\n"
+                          f"*Steps to reproduce:* {_repro(f)}\n"
                           f"*Expected:* Test passes\n*Actual:* {first_line}\n"
                           f"*Evidence:*\n{{code}}\n{f.details[-1500:]}\n{{code}}"),
         jira_priority="Medium",
@@ -225,6 +231,11 @@ def _cell(s) -> str:
     return str(s).replace("|", "\\|").replace("\r", " ").replace("\n", " ")
 
 
+def _code(s) -> str:
+    """For an id shown in `code`: a test or page name (which a scanned site controls) can't become a link."""
+    return _cell(s).replace("`", "'")
+
+
 def _markdown(ctx: dict) -> str:
     g: Gate = ctx["gate"]
     stats, triages, scores, tickets = ctx["stats"], ctx["triages"], ctx["scores"], ctx["tickets"]
@@ -245,7 +256,7 @@ def _markdown(ctx: dict) -> str:
                          f"{t.category} | {t.confidence:.0%} | {groups.get(s.cluster, '')} | "
                          f"{_cell(tickets.get(t.test_id, '—'))} | {_cell(t.suggested_action)} |")
         lines += ["", "<details><summary>Why (risk formula and reasoning per failure)</summary>", ""]
-        lines += [f"- **{_cell(t.test_id)}** — {_cell(scores[t.test_id].explain)}. {_cell(t.reasoning)}"
+        lines += [f"- **`{_code(t.test_id)}`** — {_cell(scores[t.test_id].explain)}. {_cell(t.reasoning)}"
                   for t in triages]
         lines += ["", "</details>"]
     return "\n".join(lines) + "\n"
@@ -285,7 +296,7 @@ def _html(ctx: dict) -> str:
             f"<span class='muted'>{t.confidence:.0%}{' (rules)' if t.reasoning.startswith('[rules]') else ''}</span></td>"
             f"<td>{e(groups.get(s.cluster, ''))}</td><td>{e(tickets.get(t.test_id, '—'))}</td>"
             f"<td>{e(t.suggested_action)}<details><summary>why</summary><p><b>Risk:</b> {e(s.explain)}</p>"
-            f"<p>{e(t.reasoning)}</p>{f'<p><b>Reproduce:</b> <code>pytest &quot;{e(_node_id(f))}&quot;</code></p>' if f else ''}"
+            f"<p>{e(t.reasoning)}</p>{f'<p><b>Reproduce:</b> {e(_repro(f))}</p>' if f else ''}"
             f"{f'<p><a href=&quot;{e(shot)}&quot;>screenshot</a></p>' if shot else ''}</details></td></tr>")
     jira = "".join(
         f"<details><summary>{e(t.jira_summary)} ({e(tickets.get(t.test_id, ''))})</summary><pre>{e(t.jira_description)}</pre></details>"

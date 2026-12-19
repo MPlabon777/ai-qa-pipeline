@@ -9,6 +9,7 @@ qa-ai is not a test suite. It sits on both sides of your existing tests:
 | Step | Input | Output |
 |---|---|---|
 | **Before testing:** `qa-ai generate` | A requirement, user story or spec (`.md`, `.txt`, `.docx`, `.pdf`) | Prioritised test cases (positive, negative, boundary, edge, security, accessibility) as Markdown, JSON and a Jira/Xray/Zephyr import CSV. Optionally Playwright/pytest code for review. |
+| **No tests at all:** `qa-ai scan` | A website address | The site crawled read-only in a real browser (same site only, default 20 pages) with general checks on every page: loads, links, images, JavaScript errors, title/heading/description, accessibility basics, phone layout, load time; plus HTTPS, soft 404s and the sitemap. The results go through the same triage below. |
 | **After testing:** `qa-ai triage` | A JUnit XML report from **any** test tool: pytest, Playwright, Cypress, Jest, Maven/Gradle, .NET | Each failure classified (product bug, broken test, flaky, environment), risk-scored, grouped by root cause, with a release verdict, Jira drafts or tickets, an HTML report and a Slack/Teams message. |
 
 The repository also contains a **demo**: 45 UI and API tests against three public practice sites (Saucedemo, Toolshop "with bugs", Restful-booker). They show the tool working on real failures. They are an example to copy from, not part of the tool.
@@ -16,7 +17,8 @@ The repository also contains a **demo**: 45 UI and API tests against three publi
 **Not covered:**
 - Load or performance testing
 - Visual regression testing
-- Accessibility scanning (such as axe)
+- Full accessibility audits (such as axe or a screen reader). `qa-ai scan` only checks the basics: page language, image alt text, named links and buttons, labelled form fields
+- Business behaviour on a site you have no tests for: `qa-ai scan` finds broken things, not wrong prices or rules
 - Cross-browser runs
 - API contract testing
 

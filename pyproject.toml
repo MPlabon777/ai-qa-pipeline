@@ -33,8 +33,9 @@ Security = "https://github.com/MPlabon777/ai-qa-pipeline/blob/main/SECURITY.md"
 [project.optional-dependencies]
 docx = ["python-docx>=1.1"]
 pdf = ["pypdf>=4.0"]
+scan = ["playwright>=1.45"]
 demo = ["playwright>=1.45", "pytest>=8.0"]
-all = ["qa-ai-triage[docx,pdf,demo]"]
+all = ["qa-ai-triage[docx,pdf,scan,demo]"]
 
 [project.scripts]
 qa-ai = "qa_ai.__main__:main"

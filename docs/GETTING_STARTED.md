@@ -85,6 +85,22 @@ Every time you run it, you should get the same result: 45 tests, about 20 passed
 2. Download and unzip the project.
 3. Open **Terminal** (press Cmd+Space and type Terminal), type `bash ` (with a space after it), drag the **`run-demo.sh`** file into the window, and press Enter.
 
+## Check any website, with no tests at all
+
+Don't have automatic tests? qa-ai can check a website for you.
+1. **Double-click `scan-a-website.bat`** in the project folder.
+2. **Type the website address** (for example `https://example.com`) and press Enter.
+3. Wait about two minutes. A test browser opens up to 20 pages of the site, one after another.
+4. **The report opens.** It's the same kind of report as in the demo, about that website.
+
+**What it checks on every page:** that the page opens properly (not an error page or a blank page), that every link works, that pictures load, that it fits a phone screen, that it loads in reasonable time, and some basics for search engines (a title, a main heading, a short description) and for people with disabilities (pictures described in words, buttons and form fields with names).
+
+**It only looks, it never touches.** It doesn't fill in forms, press buttons, log in or buy anything, and it never leaves the website you typed. Pages that need a login are skipped. **Only scan websites you own or are allowed to test,** such as your company's site with permission.
+
+**What it can't tell you:** whether the site does the *right thing* (for example, charges the right price). It finds broken things, not wrong business rules. Your developers' own tests are for that.
+
+![Scan report: a broken link and a missing image found on a practice shop](images/07-scan-report.png)
+
 ## Check your own team's test results
 
 You don't need to run the demo tests. qa-ai can read results from the tests your developers already have.

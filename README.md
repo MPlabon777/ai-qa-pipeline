@@ -2,7 +2,7 @@
 
 [![AI QA Pipeline](https://github.com/MPlabon777/ai-qa-pipeline/actions/workflows/qa-pipeline.yml/badge.svg)](https://github.com/MPlabon777/ai-qa-pipeline/actions/workflows/qa-pipeline.yml)
 
-> **New here, or not technical?** Start with **[docs/GETTING_STARTED.md](docs/GETTING_STARTED.md)**: plain-language steps with screenshots. On Windows, after installing Python, you just double-click **`run-demo.bat`**. It installs everything, runs the tests in a visible browser and opens the report. To check your own team's results, drag the test-results file onto **`check-my-results.bat`**.
+> **New here, or not technical?** Start with **[docs/GETTING_STARTED.md](docs/GETTING_STARTED.md)**: plain-language steps with screenshots. On Windows, after installing Python, you just double-click **`run-demo.bat`**. It installs everything, runs the tests in a visible browser and opens the report. To check your own team's results, drag the test-results file onto **`check-my-results.bat`**. To test **any website without writing tests**, double-click **`scan-a-website.bat`** and type its address.
 
 ![The report qa-ai produces: verdict and top risks first](docs/images/01-report-verdict.png)
 
@@ -42,7 +42,7 @@ The demo runs **45 UI and API tests against three public practice applications t
 | PyPI, once published | `pip install "qa-ai-triage[docx,pdf]"` |
 | A clone, to develop it | `pip install -e ".[all]"` |
 
-The package is called `qa-ai-triage` (the name `qa-ai` was already taken on PyPI); the command it installs is `qa-ai`. `[docx,pdf]` adds Word and PDF requirements input. Leave it out if you only triage test results. `pipx install` works the same way and keeps it in its own environment. While the repo is private, installing from GitHub needs access to it (your git login or a token).
+The package is called `qa-ai-triage` (the name `qa-ai` was already taken on PyPI); the command it installs is `qa-ai`. `[docx,pdf]` adds Word and PDF requirements input. Leave it out if you only triage test results. `pipx install` works the same way and keeps it in its own environment.
 
 ```powershell
 cd C:\path\to\your-project
@@ -68,7 +68,34 @@ qa-ai doctor      # shows what is set up and what is missing
    | Jest | `jest-junit` |
    | Maven / Gradle | surefire XML reports |
    | .NET | `dotnet test --logger junit` |
-4. **In CI:** add the GitHub Action after your test step (below). On any other CI, run `qa-ai triage results.xml --gate --notify`: it exits 1 only when the release gate says HOLD.
+4. **No tests yet? Scan the website:** `qa-ai scan https://your-site.com` (install with `[scan]`, then `python -m playwright install chromium` once). See [Scan any website](#scan-any-website-no-test-code) below.
+5. **In CI:** add the GitHub Action after your test step (below). On any other CI, run `qa-ai triage results.xml --gate --notify`: it exits 1 only when the release gate says HOLD.
+
+### Scan any website (no test code)
+
+`qa-ai scan <address>` opens the site in a real browser, follows its links (same site only, up to `--max-pages`, default 20) and checks every page. The results go through the same triage, so you get the same report, severities, Jira drafts and SHIP / CONDITIONAL / HOLD verdict.
+
+```powershell
+pip install "qa-ai-triage[scan] @ git+https://github.com/MPlabon777/ai-qa-pipeline"
+python -m playwright install chromium          # once: the test browser
+qa-ai scan https://your-site.com               # report: output/scan/triage_report.html
+qa-ai scan https://staging.your-site.com --max-pages 50 --gate   # CI: exit 1 on HOLD
+```
+
+| Checked on every page | Checked once for the site |
+|---|---|
+| Loads without an HTTP error, a blank page or a "not found" screen (catches soft 404s in single-page apps) | HTTPS is used |
+| Every link on the page works (including links that open an error page) | A made-up address answers 404 |
+| No JavaScript errors; images load | `/sitemap.xml` is a real sitemap |
+| Title, exactly one main heading (h1), meta description | Pages don't all share one title |
+| Accessibility basics: page language, image alt text, named links and buttons, labelled form fields | |
+| Fits a 375 px phone screen; load time within `--budget` (8 s) | |
+
+**Read-only and polite:** it only opens pages and follows links on the site you named. It never submits forms, clicks buttons, logs in or sends data; honours `robots.txt` (except for the address you gave it); waits `--delay` seconds between pages; checks at most 150 extra links over HTTP; skips pages behind a login (HTTP 401/403) instead of reporting them; and stops at a bot-protection page instead of trying to get past it. Only scan sites you own or are allowed to test.
+
+**What it can't do:** it doesn't know what your site is *supposed* to do, so it finds broken things (pages, links, images, layout, basics), not wrong business behaviour such as a wrong price. For that, write tests and use `qa-ai triage`. Pages behind a login are skipped. The accessibility checks are a quick first pass, not a full WCAG audit.
+
+Scan findings are scored by their own risk areas (broken pages and links = 4, phone layout / page content / accessibility / speed = 2, search visibility = 1), so a missing description never blocks a release while a broken page can.
 
 ### GitHub Action
 
@@ -186,16 +213,18 @@ Every row in the report shows its own calculation. Claude can re-classify a fail
 | `qa_ai/triage.py` | Parses JUnit XML → Claude classifies every failure, gives its confidence and reasoning, and drafts a Jira description and a release recommendation → HTML/MD report |
 | `qa_ai/integrations.py` | Jira Cloud REST (create + dedupe by label) and Slack/Teams webhook |
 | `qa_ai/llm.py` | Claude client (`claude-opus-5-5`, structured outputs, server-side refusal fallback) with an AI policy switch, redaction, size caps and `--show-payload`. **Offline mode**: with no key, or policy off, rule-based fallbacks run instead, so the demo and CI cost nothing |
+| `qa_ai/scan.py` | `qa-ai scan`: read-only crawler (Playwright) with page and site checks, writes JUnit XML for the triage |
 | `qa_ai/scoring.py` | Risk score, severity S1-S4, failure history, root-cause grouping, release gate |
 | `qa_ai/config.py` | `qa-ai.toml` / `pyproject [tool.qa-ai]` settings with safe defaults; `.env` loading |
 | `qa_ai/redact.py`, `qa_ai/audit.py` | Secret and personal-data masking; append-only audit log (sizes and hashes, never content) |
 | `qa-ai.toml` | The demo project's settings: suites and business risk areas for the three practice sites |
-| `tests/unit/` | 55 unit tests for the tool itself (JUnit from pytest, Jest and Maven; scoring; gate; redaction; config; CLI), no network |
+| `tests/unit/` | 76 unit tests for the tool itself (JUnit from pytest, Jest and Maven; scoring; gate; redaction; config; CLI; scan checks), no network |
 | `tests/` (root) | Saucedemo UI suite (Playwright, Page Object Model in `tests/pages/`) with a screenshot on every failure |
 | `tests/toolshop/` | Toolshop UI suite: catalog, search, sorting, cart math, login, contact form (17 cases) |
 | `tests/api/` | API suite with `requests`: restful-booker and the Toolshop REST API: status codes, schema, auth, CRUD, validation (13 cases) |
 | `run-demo.bat` / `run-demo.sh` | One-click demo: install, run the tests in a visible browser, triage, open the report |
 | `check-my-results.bat` | Drag a JUnit XML file onto it and get the report |
+| `scan-a-website.bat` | Type a website address and get the scan report |
 | `docs/GETTING_STARTED.md` | Plain-language guide with screenshots, for non-technical users |
 | `action.yml` | The reusable GitHub Action (`uses: MPlabon777/ai-qa-pipeline@v0`) |
 | `pyproject.toml` | Package `qa-ai-triage`, which installs the `qa-ai` command |
